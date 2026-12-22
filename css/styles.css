@@ -1,0 +1,2213 @@
+/* =========================================================================
+   İlkokul Kayıt Sistemi — Genel Stiller
+   Tema: "resmi kayıt defteri" — krem kağıt zemin, tahta yeşili kenar çubuğu,
+   kırmızı kalem vurgusu. Tailwind (CDN) yardımcı sınıflarıyla birlikte çalışır.
+   ========================================================================= */
+:root{
+  --paper:#FAF7F0; --paper-line:#E9E2D2; --ink:#1C2B33; --ink-soft:#5B6B70;
+  --board:#1F3A2E; --board-soft:#2C4A3A; --pencil:#C1442D; --pencil-dark:#A5361F;
+  --gold:#B08D57; --gold-soft:#EFE4CC; --ok:#2F6E4E; --ok-bg:#E5F1EA;
+  --card:#FFFFFF; --border:#E4DCC8;
+}
+*{box-sizing:border-box;}
+body{
+  margin:0;
+  font-family:'Inter',system-ui,sans-serif;
+  background:var(--paper);
+  color:var(--ink);
+  background-image:repeating-linear-gradient(180deg, transparent 0 27px, var(--paper-line) 27px 28px);
+  background-attachment:local;
+}
+h1,h2,h3,.serif{font-family:'Lora',serif;}
+::selection{background:var(--gold-soft);}
+.scrollbar-thin::-webkit-scrollbar{width:8px;height:8px;}
+.scrollbar-thin::-webkit-scrollbar-thumb{background:var(--border);border-radius:4px;}
+
+@keyframes fadeIn{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:translateY(0);}}
+.anim-in{animation:fadeIn .35s ease both;}
+
+@keyframes stampIn{0%{transform:scale(1.4) rotate(-8deg);opacity:0;}100%{transform:scale(1) rotate(-6deg);opacity:1;}}
+.stamp{animation:stampIn .4s cubic-bezier(.2,.9,.3,1.2) both;}
+
+/* =========================================================================
+   Giriş Ekranı — "Kayıt Defteri" sol paneli
+   İnce yatay çizgiler + sayfa kenarındaki klasik defter kırmızı marj çizgisi.
+   ========================================================================= */
+.ledger-side{
+  position:relative;
+  background-color:var(--board);
+  background-image:
+    repeating-linear-gradient(180deg, transparent 0 31px, rgba(255,255,255,.045) 31px 32px),
+    radial-gradient(140% 90% at 100% 0%, rgba(255,255,255,.07), transparent 55%);
+}
+.ledger-side::before{
+  content:"";
+  position:absolute;
+  top:0; bottom:0; left:64px;
+  width:1px;
+  background:rgba(193,68,45,.4);
+  pointer-events:none;
+}
+@media (max-width: 767px){
+  .ledger-side::before{ display:none; }
+}
+
+@keyframes floatSlow{0%,100%{transform:translateY(0);}50%{transform:translateY(-5px);}}
+.float-slow{animation:floatSlow 5s ease-in-out infinite;}
+
+/* =========================================================================
+   MOBİL GEZİNME — Kenar Çubuğu (Sidebar) Çekmece Davranışı
+   -------------------------------------------------------------------------
+   Tailwind sınıfları derleme sırasında üretildiği için (JIT değil), burada
+   yeni davranışlar sade CSS ile eklenir; böylece derlenmiş css/tailwind.css
+   dosyasına dokunmaya gerek kalmaz. Kırılım noktası Tailwind'in "md" (768px)
+   noktasıyla eşleşir.
+   ========================================================================= */
+.app-topbar{
+  display:flex;
+  position:sticky;
+  top:0;
+  z-index:30;
+}
+.app-sidebar{
+  position:fixed;
+  top:0;
+  left:0;
+  z-index:50;
+  width:280px;
+  max-width:85vw;
+  transform:translateX(-100%);
+  transition:transform .28s ease;
+}
+.app-sidebar.is-open{
+  transform:translateX(0);
+}
+.app-sidebar-backdrop{
+  position:fixed;
+  inset:0;
+  z-index:40;
+  background:rgba(0,0,0,.5);
+  opacity:0;
+  pointer-events:none;
+  transition:opacity .28s ease;
+}
+.app-sidebar-backdrop.is-open{
+  opacity:1;
+  pointer-events:auto;
+}
+@media (min-width: 768px){
+  .app-topbar{ display:none; }
+  .app-sidebar-backdrop{ display:none; }
+  .app-sidebar{
+    position:sticky;
+    top:0;
+    left:auto;
+    z-index:20;
+    max-width:none;
+    transform:none;
+    transition:none;
+  }
+}
+
+/* Ayarlar ekranındaki şifre alanları: çok dar ekranlarda alt alta */
+@media (max-width: 420px){
+  .settings-pwd-grid{
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Yalnızca mobilde görünen öğeler (Tailwind'in "md" noktasında gizlenir) */
+.mobile-only{ }
+@media (min-width: 768px){
+  .mobile-only{ display:none !important; }
+}
+
+/* Küçük yardımcı sınıflar (önceden derlenmiş Tailwind çıktısında yer almayabilir) */
+.min-w-0{ min-width:0; }
+.truncate{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+/* =========================================================================
+   ÖĞRETMEN İLETİLERİ
+   css/tailwind.css önceden derlenmiş bir dosyadır; içinde olmayan yardımcı
+   sınıflar tarayıcıda hiçbir şey yapmaz. Bu bölümdeki stiller o yüzden
+   Tailwind'e dayanmadan, doğrudan burada tanımlandı.
+   ========================================================================= */
+
+/* Kenar çubuğundaki okunmamış ileti sayacı: kırmızı çember, beyaz rakam */
+.nav-badge{
+  flex:none;
+  min-width:26px;
+  height:26px;
+  padding:0 7px;
+  border-radius:9999px;
+  background:#C1442D;            /* değişken desteklenmezse de kırmızı kalsın */
+  background:var(--pencil);
+  border:2px solid #fff;
+  color:#fff;
+  font-size:.8rem;
+  font-weight:900;
+  line-height:1;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  box-shadow:0 2px 6px rgba(0,0,0,.25);
+}
+
+/* İleti kartı */
+.msg-card{
+  background:var(--card);
+  border:1px solid var(--border);
+  border-radius:16px;
+  padding:16px 18px;
+  box-shadow:0 1px 2px rgba(0,0,0,.05);
+}
+.msg-card.is-unread{
+  border:2px solid var(--gold);
+  background:#FFFDF7;
+}
+.msg-head{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:10px;
+  margin-bottom:10px;
+}
+.msg-class{
+  padding:5px 12px;
+  border-radius:10px;
+  background:var(--board);
+  color:#fff;
+  font-size:1rem;
+  font-weight:900;
+  letter-spacing:.02em;
+}
+.msg-teacher{
+  font-size:1rem;
+  font-weight:700;
+  color:var(--ink);
+}
+.msg-new{
+  padding:4px 10px;
+  border-radius:9999px;
+  background:var(--pencil);
+  color:#fff;
+  font-size:.72rem;
+  font-weight:900;
+  letter-spacing:.06em;
+}
+.msg-date{
+  margin-left:auto;
+  font-size:.78rem;
+  font-weight:700;
+  color:var(--ink-soft);
+}
+.msg-body{
+  font-size:.98rem;
+  line-height:1.6;
+  color:var(--ink);
+  white-space:pre-wrap;
+  word-break:break-word;
+}
+.msg-actions{
+  display:flex;
+  justify-content:flex-end;
+  gap:8px;
+  margin-top:14px;
+  padding-top:12px;
+  border-top:1px solid var(--border);
+}
+.msg-btn{
+  padding:7px 14px;
+  border-radius:10px;
+  font-size:.78rem;
+  font-weight:700;
+  cursor:pointer;
+  transition:.15s;
+}
+.msg-btn-read{
+  background:var(--paper);
+  color:var(--board);
+  border:1px solid rgba(31,58,46,.25);
+}
+.msg-btn-read:hover{ background:var(--gold-soft); }
+.msg-btn-del{
+  background:#FEF2F2;
+  color:var(--pencil-dark);
+  border:1px solid #FECACA;
+}
+.msg-btn-del:hover{ background:#FEE2E2; }
+.msg-btn:disabled{ opacity:.5; cursor:not-allowed; }
+
+/* Seçim araç çubuğu ve onay kutuları */
+.msg-tools{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:12px;
+  margin-top:12px;
+  padding-top:12px;
+  border-top:1px solid var(--border);
+}
+.msg-tool-check{
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  font-size:.82rem;
+  font-weight:700;
+  color:var(--ink);
+  cursor:pointer;
+  user-select:none;
+}
+.msg-tool-count{
+  font-size:.78rem;
+  font-weight:600;
+  color:var(--ink-soft);
+  margin-right:auto;
+}
+.msg-check{
+  width:18px;
+  height:18px;
+  accent-color:var(--board);
+  cursor:pointer;
+  flex:none;
+  margin:0;
+}
+.msg-card.is-selected{
+  border-color:var(--board);
+  box-shadow:0 0 0 3px rgba(31,58,46,.12);
+}
+
+/* Canlı bağlantı durumu satırı */
+.msg-live{ font-size:.72rem; font-weight:700; margin-top:4px; color:var(--ok); }
+.msg-live.is-off{ color:var(--ink-soft); }
+
+/* Derlenmiş Tailwind çıktısında bulunmayan tek yardımcı sınıf */
+@media (min-width:768px){ .md\:items-center{ align-items:center; } }
+
+/* Ayarlar > öğretmen kodu elle yazma kutusu */
+.code-manual-input{
+  width:170px;
+  padding:6px 10px;
+  border:1.5px solid var(--board);
+  border-radius:10px;
+  background:var(--paper);
+  color:var(--ink);
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+  font-size:.9rem;
+  letter-spacing:.05em;
+  outline:none;
+}
+.code-manual-input:focus{ background:#fff; box-shadow:0 0 0 3px rgba(31,58,46,.15); }
+
+/* ---- İleti cevabı (yönetici) ---- */
+.msg-reply{ background:var(--gold-soft); border-left:3px solid var(--gold);
+  border-radius:0 10px 10px 0; padding:9px 12px; margin:0 0 10px; }
+.msg-reply-head{ display:flex; align-items:center; gap:8px; font-size:.68rem; font-weight:800;
+  letter-spacing:.04em; text-transform:uppercase; color:#7A5C25; margin-bottom:5px; }
+.msg-reply-head .msg-date{ margin-left:auto; }
+.msg-reply-box{ margin:0 0 10px; }
+.msg-reply-box textarea{ width:100%; resize:vertical; min-height:76px; padding:10px 12px;
+  font-family:inherit; font-size:.86rem; line-height:1.55; color:var(--ink);
+  background:var(--card); border:1px solid var(--border); border-radius:10px; outline:none; }
+.msg-reply-box textarea:focus{ border-color:var(--gold); box-shadow:0 0 0 3px rgba(176,141,87,.18); }
+.msg-btn-send{ background:var(--ok-bg); color:var(--ok); border-color:rgba(47,110,78,.3); }
+.msg-btn-send:hover{ filter:brightness(.97); }
+
+.msg-setup-warn{ background:#FEF2F2; border:1px solid #FCA5A5; border-left:4px solid #DC2626;
+  border-radius:12px; padding:12px 14px; margin-bottom:14px; color:#7F1D1D; }
+.msg-setup-warn b{ font-size:.9rem; }
+.msg-setup-warn p{ font-size:.78rem; line-height:1.6; margin-top:6px; }
+
+/* =========================================================================
+   İLETİLER & DUYURULAR — BÖLÜM SEKMELERİ VE DUYURU KARTLARI
+   ========================================================================= */
+/* Eskiden tek satırlık ince bir şeritti ve ekran genişledikçe iki düğme
+   iyice yayvanlaşıyordu. Artık iki sütunlu ızgarada, ikon + başlık +
+   açıklama taşıyan iki kart. */
+/* ---- Masaüstü: iki bölüm yan yana ---- */
+.msg-split{ display:grid; grid-template-columns:1fr 1fr; gap:18px; align-items:start; }
+.msg-col{ min-width:0; }
+/* Sütun içinde yer daralıyor: araç çubukları sarsın, etiketler kırpılmasın. */
+.msg-split .msg-toolbar{ flex-wrap:wrap; justify-content:flex-end; }
+.msg-split .msg-filters{ flex-wrap:wrap; }
+.msg-split .msg-tools{ flex-wrap:wrap; }
+.msg-split .msg-actions{ flex-wrap:wrap; }
+
+.msg-sections{ display:grid; grid-template-columns:1fr 1fr; gap:12px;
+  background:transparent; border:none; border-radius:0; padding:0; box-shadow:none; }
+.msg-section-btn{ display:flex; align-items:center; gap:12px; text-align:left;
+  min-height:64px; padding:12px 16px; cursor:pointer;
+  background:var(--card); border:1px solid var(--border); border-radius:14px;
+  box-shadow:0 1px 2px rgba(0,0,0,.05); font-family:inherit; transition:.15s;
+  white-space:normal; }
+.msg-section-ico{ font-size:22px; flex:none; line-height:1; }
+.msg-section-text{ display:flex; flex-direction:column; gap:2px; min-width:0; }
+.msg-section-text b{ font-size:.92rem; font-weight:800; color:var(--ink); line-height:1.2; }
+.msg-section-text span{ font-size:.72rem; font-weight:600; color:var(--ink-soft); line-height:1.35; }
+.msg-section-btn:hover{ border-color:var(--gold); background:var(--paper); }
+.msg-section-btn.is-on{ background:var(--board); border-color:var(--board);
+  box-shadow:0 2px 6px rgba(31,58,46,.25); }
+.msg-section-btn.is-on .msg-section-text b{ color:#fff; }
+.msg-section-btn.is-on .msg-section-text span{ color:rgba(255,255,255,.82); }
+
+/* ---- Duyuru yazma formu ---- */
+.duy-form{ padding-top:16px; }
+.duy-form h3{ font-family:'Lora',serif; font-size:1.05rem; font-weight:700; color:var(--ink); margin:0 0 12px; }
+.duy-form label{ display:block; font-size:.72rem; font-weight:800; letter-spacing:.03em;
+  text-transform:uppercase; color:var(--ink-soft); margin:12px 0 6px; }
+.duy-form input[type=text], .duy-form input[type=date], .duy-form textarea{
+  width:100%; padding:11px 13px; font-family:inherit; font-size:.9rem; color:var(--ink);
+  background:var(--card); border:1px solid var(--border); border-radius:11px; outline:none; }
+.duy-form textarea{ resize:vertical; min-height:110px; line-height:1.55; }
+.duy-form input:focus, .duy-form textarea:focus{
+  border-color:var(--gold); box-shadow:0 0 0 3px rgba(176,141,87,.18); }
+.duy-count{ font-size:.7rem; font-weight:700; color:var(--ink-soft); text-align:right; margin-top:4px; }
+.duy-hint{ font-size:.72rem; color:var(--ink-soft); line-height:1.55; margin-top:6px; }
+
+.duy-lvl-row{ display:flex; gap:8px; flex-wrap:wrap; }
+.duy-lvl{ padding:9px 14px; border-radius:99px; border:1.5px solid var(--border); background:var(--card);
+  font-family:inherit; font-size:.78rem; font-weight:800; color:var(--ink-soft); cursor:pointer; transition:.15s; }
+.duy-lvl:hover{ background:var(--paper); }
+.duy-lvl-bilgi.is-on{ background:#EEF2FF; border-color:#818CF8; color:#3730A3; }
+.duy-lvl-guncelleme.is-on{ background:var(--ok-bg); border-color:var(--ok); color:var(--ok); }
+.duy-lvl-onemli.is-on{ background:#FEF2F2; border-color:var(--pencil); color:var(--pencil-dark); }
+
+.duy-check{ display:flex !important; align-items:center; gap:9px; font-size:.85rem !important;
+  font-weight:700 !important; text-transform:none !important; letter-spacing:0 !important;
+  color:var(--ink) !important; cursor:pointer; }
+.duy-check input{ width:18px; height:18px; accent-color:var(--board); }
+.duy-sube-grid{ display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+.duy-sube{ display:flex !important; align-items:center; gap:7px; padding:8px 13px; border-radius:99px;
+  border:1.5px solid var(--border); background:var(--card); cursor:pointer;
+  font-size:.8rem !important; font-weight:800 !important; color:var(--ink) !important;
+  text-transform:none !important; letter-spacing:0 !important; margin:0 !important; }
+.duy-sube input{ width:15px; height:15px; accent-color:var(--board); }
+.duy-sube.is-on{ background:var(--gold-soft); border-color:var(--gold); }
+.duy-actions{ display:flex; gap:8px; flex-wrap:wrap; margin-top:18px; }
+
+/* ---- Yayınlanmış duyuru kartı ---- */
+.duy-card{ background:var(--card); border:1px solid var(--border); border-left:5px solid #818CF8;
+  border-radius:16px; padding:16px 18px; box-shadow:0 1px 2px rgba(0,0,0,.05); }
+.duy-card.duy-guncelleme{ border-left-color:var(--ok); }
+.duy-card.duy-onemli{ border-left-color:var(--pencil); }
+.duy-card.is-off{ opacity:.62; background:var(--paper); }
+.duy-head{ display:flex; flex-wrap:wrap; align-items:center; gap:9px; margin-bottom:9px; }
+.duy-badge{ padding:4px 10px; border-radius:99px; font-size:.62rem; font-weight:800;
+  letter-spacing:.06em; color:#fff; background:#6366F1; white-space:nowrap; }
+.duy-b-guncelleme{ background:var(--ok); }
+.duy-b-onemli{ background:var(--pencil); }
+.duy-title{ font-family:'Lora',serif; font-size:1.02rem; font-weight:700; color:var(--ink);
+  line-height:1.3; flex:1; min-width:140px; }
+.duy-off{ padding:3px 9px; border-radius:99px; background:#E2E8F0; color:#475569;
+  font-size:.6rem; font-weight:800; letter-spacing:.05em; white-space:nowrap; }
+.duy-head .msg-date{ margin-left:auto; }
+.duy-meta{ display:flex; flex-wrap:wrap; gap:14px; font-size:.73rem; font-weight:700;
+  color:var(--ink-soft); margin:10px 0 12px; }
+
+.duy-reads{ display:flex; align-items:center; gap:8px; width:100%; padding:10px 13px;
+  border:1px solid var(--border); border-radius:11px; background:var(--paper); cursor:pointer;
+  font-family:inherit; font-size:.78rem; font-weight:800; color:var(--ink); transition:.15s; }
+.duy-reads:hover{ background:var(--gold-soft); }
+.duy-reads.is-full{ background:var(--ok-bg); border-color:rgba(47,110,78,.3); color:var(--ok); }
+.duy-caret{ margin-left:auto; font-size:.6rem; }
+.duy-read-box{ margin-top:10px; padding:12px 14px; background:var(--paper);
+  border:1px dashed var(--border); border-radius:11px; }
+.duy-read-list{ display:flex; flex-direction:column; gap:7px; }
+.duy-read-row{ display:flex; flex-wrap:wrap; align-items:center; gap:9px; font-size:.78rem; color:var(--ink); }
+.duy-read-row .msg-date{ margin-left:auto; }
+.duy-missing{ margin-top:10px; padding-top:9px; border-top:1px solid var(--border);
+  font-size:.76rem; font-weight:700; color:var(--pencil-dark); line-height:1.5; }
+.duy-card .msg-actions{ margin-top:14px; }
+
+@media (max-width: 767px){
+  .msg-sections{ grid-template-columns:1fr; gap:8px; }
+  .msg-section-btn{ min-height:56px; padding:11px 13px; border-radius:12px; gap:10px; }
+  .msg-section-text b{ font-size:.86rem; }
+  .duy-card{ padding:13px 14px; border-radius:14px; }
+  .duy-title{ font-size:.95rem; }
+  .duy-head .msg-date{ margin-left:0; width:100%; }
+  .duy-read-row .msg-date{ margin-left:0; width:100%; }
+}
+
+/* =========================================================================
+   ÖĞRENCİ LİSTESİ — YAPIŞKAN TABLO BAŞLIĞI (masaüstü)
+   -------------------------------------------------------------------------
+   Uzun listede aşağı inince sütun başlıkları kayboluyordu. Tablo, kendi
+   içinde kayan bir alana alınır ve <thead> hücreleri yukarıda sabitlenir —
+   proje içinde "Sınıf Dağılımı" ekranındaki .cd-tablewrap ile aynı yöntem.
+
+   Mobilde (≤767px) yükseklik sınırı KALDIRILIR: orada tablo zaten karta
+   dönüştüğü için sayfanın kendisi kaymalıdır.
+   ========================================================================= */
+.list-tablewrap{
+  overflow:auto;
+  max-height:calc(100vh - 250px);
+  min-height:220px;
+}
+.list-thead th{
+  position:sticky;
+  top:0;
+  z-index:2;
+  background:var(--paper);
+  /* sticky öğede border-bottom kaybolduğu için gölge ile çizgi veriyoruz */
+  box-shadow:inset 0 -1px 0 var(--border);
+}
+@media (max-width: 767px){
+  .list-tablewrap{ overflow:auto; max-height:none; min-height:0; }
+  .list-thead th{ position:static; box-shadow:none; }
+}
+
+/* =========================================================================
+   MOBİL UYUM (≤767px) — "liste" mantığı
+   -------------------------------------------------------------------------
+   Telefonda geniş tablolar yatay kaydırma istiyordu; işlem butonları ve şube
+   seçici ekran dışında kalıyordu. Burada her tablo satırı, telefon
+   uygulamalarındaki gibi TEK SATIRLIK bir liste öğesine dönüşür:
+
+       [ Ad Soyad                    ]  [ eylem ]
+       [ küçük gri bilgi satırı      ]
+
+   Başlıklar ("TC KİMLİK NO:" gibi) gösterilmez; değerler ince bir bilgi
+   satırında noktayla ayrılır. Etiketler React tarafındaki data-label
+   özniteliğinden okunur. Masaüstünde hiçbir şey değişmez.
+
+   TARAYICI UYUMU: Bu bölüm önceden "table:has(td[data-label])" seçicisiyle
+   çalışıyordu. :has() yalnızca Chrome 105+ / Safari 15.4+ / Firefox 121+
+   sürümlerinde var; daha eski Android tabletlerde ve okul cihazlarında kural
+   hiç uygulanmıyor, tablo yatay kaydırmalı haline dönüyor ve işlem butonları
+   ekran dışında kalıyordu. Artık React tarafında tabloya doğrudan
+   "tbl-cards" sınıfı veriliyor; eylem sütunu olmayan tablolar ayrıca
+   "tbl-cards-noact" alır. Davranış birebir aynı, ama her tarayıcıda çalışır.
+   ========================================================================= */
+@media (max-width: 767px){
+
+  /* ---------- 1. ORTAK ÖLÇÜLER ---------- */
+  :root{
+    --tap:44px;          /* standart dokunma yüksekliği */
+    --r:12px;            /* standart köşe yarıçapı */
+  }
+
+  /* Bütün form alanları ve butonlar aynı yükseklikte ve köşede olsun */
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea{
+    min-height:var(--tap);
+    border-radius:var(--r);
+    font-size:16px;              /* iOS'ta odaklanınca ekranı yakınlaştırmaz */
+  }
+  button{ border-radius:var(--r); }
+
+  /* ---------- 2. TABLOLARI LİSTEYE ÇEVİR ---------- */
+  /* Satır esnek bir kutuya dönüşür: ad üstte tam satır, diğer alanlar
+     altında tek bir ince bilgi satırında akar, eylemler sağda sabit. */
+  table.tbl-cards{
+    display:block; width:100%; white-space:normal !important;
+    border-radius:var(--r); overflow:hidden;
+  }
+  table.tbl-cards thead{ display:none; }
+  table.tbl-cards tbody{ display:block; }
+
+  table.tbl-cards tbody tr{
+    display:flex;
+    flex-wrap:wrap;
+    align-items:baseline;
+    gap:0 6px;
+    position:relative;
+    padding:9px 122px 9px 14px;
+    border-bottom:1px solid var(--border);
+    background:var(--card);
+  }
+  table.tbl-cards tbody tr:last-child{ border-bottom:0; }
+
+  /* Bilgi hücreleri: ince, gri, satır içinde akar */
+  table.tbl-cards tbody td{
+    order:2;
+    display:flex !important;
+    align-items:baseline;
+    gap:4px;
+    padding:0 !important;
+    border:0 !important;
+    text-align:left !important;
+  }
+  table.tbl-cards tbody td,
+  table.tbl-cards tbody td div{
+    font-size:.72rem !important;
+    font-weight:600 !important;
+    color:var(--ink-soft) !important;
+    margin:0 !important;
+  }
+  /* Bilgi satırı hiçbir koşulda eylem butonlarının altına kaymasın */
+  table.tbl-cards tbody td{
+    max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  }
+  table.tbl-cards tbody td::before{ content:none !important; }
+  /* Alanlar noktayla değil boşlukla ayrılır: gizlenen hücreler geride
+     sahipsiz ayraç bırakmasın diye. */
+  table.tbl-cards tbody tr{ column-gap:9px; }
+
+  /* Mobilde gösterilmeyen ikincil bilgiler (ör. burç) */
+  .hide-mobile{ display:none !important; }
+
+  /* --- Ad soyad: kalın başlık, tam satır --- */
+  table.tbl-cards tbody td[data-label="Ad Soyad"],
+  table.tbl-cards tbody td[data-label="Adı Soyadı"]{
+    order:1;
+    flex:0 0 100%;
+    margin-bottom:2px !important;
+  }
+  table.tbl-cards tbody td[data-label="Ad Soyad"],
+  table.tbl-cards tbody td[data-label="Ad Soyad"] > div:first-child,
+  table.tbl-cards tbody td[data-label="Adı Soyadı"]{
+    font-size:.95rem !important;
+    font-weight:800 !important;
+    color:var(--ink) !important;
+  }
+  /* Ad hücresindeki cinsiyet rozeti küçük kalsın */
+  table.tbl-cards tbody td[data-label="Ad Soyad"] > div:last-child{
+    font-size:.68rem !important; font-weight:700 !important;
+  }
+
+  /* --- Listede yer kaplamasın: sıra numarası ve TC --- */
+  table.tbl-cards tbody td[data-label="Sıra"],
+  table.tbl-cards tbody td[data-label="#"],
+  table.tbl-cards tbody td[data-label="Satır"],
+  table.tbl-cards tbody td[data-label="TC Kimlik No"],
+  table.tbl-cards tbody td[data-label="TC / Uyruk"]{ display:none !important; }
+  table.tbl-cards tbody td:empty{ display:none !important; }
+  /* Sadece ince ayar: içi boş <div> taşıyan hücreyi de gizler. :has()
+     desteklemeyen eski tarayıcıda uygulanmaz — zararsızdır, hücre zaten
+     boş görünür. Kart görünümünün kendisi artık :has()'a bağlı DEĞİLDİR. */
+  table.tbl-cards tbody td:has(> div:only-child:empty){ display:none !important; }
+
+  /* Listede yaş satırı gizlenir; doğum tarihi ve telefon tek satırda kalsın.
+     Yaş bilgisi öğrenci kartında ve istatistiklerde zaten duruyor. */
+  table.tbl-cards tbody td[data-label="Doğum / Yaş"] > div:last-child{
+    display:none !important;
+  }
+
+  /* --- Durum rozetleri (ANA / MLZ) --- */
+  table.tbl-cards tbody td[data-label="Durum"] span{
+    font-size:.62rem !important; padding:2px 6px; border-radius:6px;
+  }
+
+  /* --- Sağdaki sabit eylem alanı --- */
+  table.tbl-cards tbody td[data-label="İşlemler"],
+  table.tbl-cards tbody td[data-label="İşlem"],
+  table.tbl-cards tbody td[data-label="Şube"]{
+    position:absolute; right:8px; top:50%; transform:translateY(-50%);
+    width:auto; min-width:92px; max-width:130px; overflow:visible !important;
+    justify-content:flex-end; gap:3px;
+  }
+  table.tbl-cards tbody td[data-label="İşlemler"] > div,
+  table.tbl-cards tbody td[data-label="İşlem"] > div{
+    display:flex; gap:2px; justify-content:flex-end; flex-wrap:nowrap;
+  }
+  table.tbl-cards tbody td[data-label="İşlemler"] button,
+  table.tbl-cards tbody td[data-label="İşlem"] button{
+    min-width:38px; min-height:38px; padding:0 5px;
+    display:inline-flex; align-items:center; justify-content:center;
+    gap:3px; font-size:.68rem !important; white-space:nowrap;
+  }
+  table.tbl-cards tbody td[data-label="İşlemler"] svg,
+  table.tbl-cards tbody td[data-label="İşlem"] svg{ width:15px; height:15px; }
+  table.tbl-cards tbody td[data-label="Şube"] select{
+    width:106px; min-height:38px; font-size:.82rem !important;
+    font-weight:700 !important; color:var(--ink) !important; padding:0 6px;
+  }
+
+  /* Eylem sütunu olmayan tablolarda sağ boşluk gerekmez */
+  table.tbl-cards-noact tbody tr{
+    padding-right:14px;
+  }
+
+  /* ---------- 3. DAR VERİ TABLOLARI (burç vb.) ---------- */
+  table:not(.tbl-cards) th,
+  table:not(.tbl-cards) td{
+    padding-left:.7rem !important; padding-right:.7rem !important;
+  }
+
+  /* ---------- 4. BUTON GRUPLARI ---------- */
+  /* Ekran başlıklarındaki eylem butonları: eşit, tam genişlik, alt alta */
+  .hdr-actions{
+    display:flex !important;
+    flex-direction:column;
+    align-items:stretch !important;
+    gap:8px;
+    width:100%;
+  }
+  .hdr-actions > button,
+  .hdr-actions > label{
+    width:100%;
+    justify-content:center;
+    min-height:var(--tap);
+  }
+  .toolbar-wrap{ flex-wrap:wrap; }
+  .toolbar-wrap > button{ min-height:var(--tap); }
+
+  /* Öğretmen iletileri: eşit boyda butonlar */
+  .msg-btn{ min-height:var(--tap); flex:1; text-align:center; }
+  .msg-actions{ gap:6px; }
+  .msg-check{ width:22px; height:22px; }
+}
+
+/* =========================================================================
+   MOBİL ÖLÇEK SİSTEMİ (≤767px)
+   -------------------------------------------------------------------------
+   Arayüz masaüstü için tasarlanmış Tailwind ölçüleriyle kuruldu; telefonda
+   başlıklar, iç boşluklar ve butonlar orantısız büyük kalıyordu. Burada
+   yardımcı sınıfların mobil karşılıkları tek yerden yeniden tanımlanır,
+   böylece bütün ekranlar aynı ölçekte olur. Masaüstünde hiçbir değişiklik
+   yoktur; kurallar yalnızca bu medya sorgusunun içindedir.
+   ========================================================================= */
+@media (max-width: 767px){
+
+  /* ---------- Tipografi ölçeği ---------- */
+  .text-4xl{ font-size:1.55rem !important; line-height:1.15 !important; }
+  .text-3xl{ font-size:1.3rem  !important; line-height:1.2  !important; }
+  .text-2xl{ font-size:1.12rem !important; line-height:1.25 !important; }
+  .text-xl { font-size:1.02rem !important; line-height:1.3  !important; }
+  .text-lg { font-size:.94rem  !important; }
+  .text-base{font-size:.88rem  !important; }
+  .text-sm { font-size:.81rem  !important; }
+  .text-xs { font-size:.72rem  !important; }
+
+  /* ---------- Boşluk ölçeği ---------- */
+  .p-8{ padding:16px !important; }
+  .p-6{ padding:14px !important; }
+  .p-5{ padding:13px !important; }
+  .p-4{ padding:12px !important; }
+  .px-6{ padding-left:14px !important; padding-right:14px !important; }
+  .px-5{ padding-left:13px !important; padding-right:13px !important; }
+  .py-6,.py-5{ padding-top:12px !important; padding-bottom:12px !important; }
+  .py-4{ padding-top:10px !important; padding-bottom:10px !important; }
+  .gap-6{ gap:12px !important; }
+  .gap-4{ gap:10px !important; }
+  .space-y-6 > * + *{ margin-top:12px !important; }
+  .space-y-4 > * + *{ margin-top:10px !important; }
+  .mt-8{ margin-top:16px !important; }
+  .mb-8{ margin-bottom:16px !important; }
+
+  /* ---------- Köşe yarıçapı ---------- */
+  .rounded-3xl{ border-radius:16px !important; }
+  .rounded-2xl{ border-radius:14px !important; }
+  .rounded-xl { border-radius:12px !important; }
+
+  /* ---------- Ana ekran: sayaç kartları alçak ve yatay ----------
+     Kartlar tek sütunda kalır ama başlık ile sayı yan yana gelir; böylece
+     her kart yaklaşık 60 pikselde biter, dört kart bir ekrana sığar. */
+  .stat-grid{ grid-template-columns:1fr !important; gap:8px !important; }
+  .stat-grid > div{ padding:10px 12px !important; }
+  /* Başlık ve rakam aynı satırda */
+  .stat-grid > div > p:first-child{
+    display:inline-block; margin:0 !important;
+    font-size:.68rem !important; letter-spacing:.06em !important;
+  }
+  .stat-grid > div > div{ margin-top:2px !important; }
+  .stat-grid .text-4xl{ font-size:1.45rem !important; }
+  .stat-grid .text-2xl{ font-size:1.15rem !important; }
+  .stat-grid .text-sm{ font-size:.76rem !important; }
+  /* Alt bilgi satırları (cinsiyet, uyruk) tek satırda, ince */
+  .stat-grid .mt-2{ margin-top:4px !important; }
+  .stat-grid .mt-1{ margin-top:2px !important; }
+  .stat-grid .pt-2{ padding-top:4px !important; }
+  .stat-grid .space-y-2 > * + *{ margin-top:5px !important; }
+  .stat-grid .p-2{ padding:6px 8px !important; }
+
+  /* ---------- Bölüm başlığı kartları ---------- */
+  .page-hero{
+    padding:13px 14px !important;
+    gap:10px !important;
+    align-items:flex-start !important;
+    text-align:left;
+  }
+  .page-hero h2{ font-size:1.05rem !important; }
+  .page-hero p{ font-size:.76rem !important; margin-top:3px !important; line-height:1.45; }
+  .page-hero .shrink-0{ padding:8px !important; border-radius:10px !important; }
+  .page-hero svg{ width:20px; height:20px; }
+
+  /* ---------- Butonlar: tek standart ---------- */
+  .hdr-actions > button,
+  .toolbar-wrap > button,
+  .msg-btn,
+  button.btn-main,
+  form button[type="submit"]{
+    min-height:42px !important;
+    font-size:.83rem !important;
+    border-radius:12px !important;
+  }
+  /* Metinli tüm butonlar için tek taban yükseklik. Tablo satırındaki
+     eylem butonları ve şube kartındaki küçük "öğretmen" bağlantısı
+     kendi ölçüleriyle kalır. */
+  button.py-2, button.py-2\.5, button.px-4, button.px-5{
+    min-height:40px;
+  }
+  button.cd-teacher{ min-height:0; }
+  table.tbl-cards tbody button{ min-height:38px; }
+
+  /* İkon butonları kare ve aynı boyda */
+  button.p-2, button.p-1{
+    min-width:38px; min-height:38px;
+    display:inline-flex; align-items:center; justify-content:center;
+  }
+
+  /* ---------- Kenar boşlukları ---------- */
+  main, .app-main{ padding:12px !important; }
+}
+
+/* =========================================================================
+   MOBİL — ÖĞRETMEN İLETİLERİ, SİSTEM AYARLARI, GİRİŞ EKRANI
+   ========================================================================= */
+@media (max-width: 767px){
+
+  /* ---------- Öğretmen İletileri ---------- */
+  /* Uzun açıklama metni telefonda ekranın üçte birini yiyordu; canlı
+     bağlantı satırı zaten durumu söylüyor. */
+  .messages-view .msg-intro{ display:none; }
+
+  /* Araç çubukları: iki eşit buton, tek satır */
+  .messages-view .msg-toolbar,
+  .messages-view .msg-filters{ display:flex; gap:8px; width:100%; }
+  .messages-view .msg-toolbar > button,
+  .messages-view .msg-filters > button{
+    flex:1; min-height:42px; font-size:.8rem !important;
+    display:inline-flex; align-items:center; justify-content:center;
+    white-space:nowrap; border-radius:12px !important;
+  }
+  .messages-view .msg-filters{ padding-top:10px !important; }
+
+  /* Seçim satırı tek satırda toplanır */
+  .messages-view .msg-tools{ gap:8px; margin-top:10px; padding-top:10px; }
+  .messages-view .msg-tool-count{ display:none; }
+  .messages-view .msg-tools .msg-btn-del{ margin-left:auto; flex:none; min-width:130px; }
+
+  /* İleti kartı ve eylemleri */
+  .msg-card{ padding:12px 13px; border-radius:14px; }
+  .msg-head{ gap:8px; margin-bottom:8px; }
+  .msg-class{ font-size:.82rem; padding:3px 9px; border-radius:8px; }
+  .msg-teacher{ font-size:.88rem; }
+  .msg-date{ font-size:.7rem; }
+  .msg-body{ font-size:.88rem; line-height:1.5; }
+  .msg-actions{ gap:6px; margin-top:10px; padding-top:10px; }
+  .msg-actions .msg-btn{
+    flex:1; min-height:40px; padding:0 6px; font-size:.76rem;
+    display:inline-flex; align-items:center; justify-content:center;
+    gap:4px; white-space:nowrap;
+  }
+  .msg-reply{ padding:8px 10px; }
+  .msg-reply-head{ font-size:.63rem; }
+
+  /* ---------- Sistem Ayarları ---------- */
+  /* Her bölümün kaydetme butonu sağda küçük duruyordu; tam genişlik ve
+     aynı yükseklikte, bölümün altında sabit bir yere alındı. */
+  .settings-view .flex.justify-end{ padding-top:6px !important; }
+  .settings-view .flex.justify-end > button,
+  .settings-view .flex.flex-wrap.gap-2 > button{
+    width:100%; min-height:44px; font-size:.85rem !important;
+    border-radius:12px !important;
+  }
+  .settings-view .flex.flex-wrap.gap-2{ width:100%; }
+  /* Logo kutusu ile butonu alt alta değil, yan yana ama dengeli */
+  .settings-view .w-12.h-12{ width:46px !important; height:46px !important; }
+  .settings-view input,
+  .settings-view select{ min-height:44px; font-size:16px !important; }
+  .settings-view .grid{ gap:10px !important; }
+  .settings-view h3, .settings-view .serif{ font-size:.92rem !important; }
+
+  /* ---------- Giriş (açılış) ekranı ---------- */
+  /* Sol "defter" paneli telefonda ekranın tamamını kaplayıp formu alta
+     itiyordu. Panel kompakt bir başlığa dönüşür, form ilk ekranda görünür. */
+  .ledger-side{
+    padding:18px 16px !important;
+    min-height:0 !important;
+  }
+  .ledger-side .login-logo-spin{ width:64px !important; height:64px !important; }
+  .ledger-side .text-2xl{ font-size:1.1rem !important; white-space:normal !important; }
+  .ledger-side .text-sm{ font-size:.78rem !important; }
+  .ledger-side .text-xs{ font-size:.68rem !important; }
+  .ledger-side .mb-6{ margin-bottom:10px !important; }
+  .ledger-side .tracking-\[0\.25em\]{ letter-spacing:.14em !important; font-size:.6rem !important; }
+}
+
+@media (max-width: 767px){
+  /* Giriş ekranı: form ilk bakışta görünsün, imza alanı küçülsün */
+  .login-sign-img{ width:78px !important; }
+  .login-sign + *, .login-sign{ margin-top:0 !important; }
+  form .mt-8{ margin-top:14px !important; }
+  form .pt-6{ padding-top:12px !important; }
+}
+
+/* =========================================================================
+   ÖĞRETMEN AKTİVİTESİ KARTI (Sistem Ayarları içinde)
+   Tailwind'in derlenmiş çıktısına yeni sınıf eklenemediği için stiller
+   burada, sade CSS ile tanımlandı. Masaüstü ve mobil aynı bileşen.
+   ========================================================================= */
+/* Başlık aynı zamanda aç/kapa düğmesidir; bölüm varsayılan olarak kapalıdır
+   çünkü şube sayısı arttıkça ayarlar sayfası çok uzuyordu. */
+.activity-toggle{
+  display:flex; align-items:center; justify-content:space-between; gap:10px;
+  width:100%; padding:0 0 6px; background:none; border:0;
+  border-bottom:1px solid var(--border);
+  cursor:pointer; font-family:inherit; text-align:left; min-height:34px;
+}
+.activity-toggle-title{
+  font-family:'Lora',serif; font-size:.9rem; font-weight:700; color:var(--ink);
+}
+.activity-caret{
+  flex:none; font-size:.8rem; font-weight:900; color:var(--ink-soft);
+  transition:transform .18s ease;
+}
+.activity-toggle:hover .activity-caret{ color:var(--board); }
+
+.activity-tabs{ display:flex; align-items:center; gap:6px; padding-top:4px; }
+.activity-tab{
+  flex:1 1 0; min-width:0; min-height:38px; padding:0 6px;
+  overflow:hidden; text-overflow:ellipsis;
+  background:var(--paper); border:1px solid var(--border); border-radius:10px;
+  font-size:.78rem; font-weight:800; color:var(--ink-soft);
+  cursor:pointer; transition:.15s; font-family:inherit; white-space:nowrap;
+}
+.activity-tab:hover{ border-color:var(--board); color:var(--board); }
+.activity-tab.is-on{ background:var(--board); border-color:var(--board); color:#fff; }
+.activity-refresh{
+  flex:none; width:auto; min-width:70px; padding:0 14px; height:38px; border-radius:10px;
+  background:var(--paper); border:1px solid var(--border);
+  font-size:1.05rem; font-weight:800; color:var(--ink-soft); cursor:pointer;
+}
+.activity-refresh:hover{ border-color:var(--board); color:var(--board); }
+
+.activity-list{
+  display:flex; flex-direction:column;
+  border:1px solid var(--border); border-radius:12px; overflow:hidden; margin-top:4px;
+}
+.activity-row{
+  display:flex; align-items:center; gap:10px;
+  padding:9px 11px; border-bottom:1px solid var(--border); background:var(--card);
+}
+.activity-row:last-child{ border-bottom:0; }
+.activity-main{ flex:1; min-width:0; }
+.activity-top{ display:flex; align-items:center; gap:7px; min-width:0; }
+.activity-class{
+  flex:none; background:var(--board); color:#fff; font-weight:900;
+  font-size:.72rem; padding:2px 8px; border-radius:7px;
+}
+.activity-teacher{
+  font-size:.83rem; font-weight:700; color:var(--ink);
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+.activity-sub{
+  font-size:.7rem; font-weight:600; color:var(--ink-soft); margin-top:2px;
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+.activity-time{
+  flex:none; font-size:.82rem; font-weight:900; color:var(--ok);
+  background:var(--ok-bg); border-radius:8px; padding:5px 9px; min-width:64px; text-align:center;
+}
+.activity-empty{
+  font-size:.76rem; font-weight:600; color:var(--ink-soft);
+  background:var(--paper); border:1px dashed var(--border);
+  border-radius:10px; padding:12px; text-align:center; line-height:1.5;
+}
+.activity-foot-row{
+  display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding-top:4px;
+}
+.activity-foot{
+  flex:1; min-width:0;
+  font-size:.7rem; font-weight:700; color:var(--ink-soft);
+}
+/* Sıfırlama iki aşamalıdır: ilk dokunuş uyarıya, ikincisi silmeye gider. */
+.activity-reset{
+  flex:none; min-height:34px; padding:0 12px; border-radius:9px;
+  background:#FEF2F2; color:var(--pencil-dark); border:1px solid #FECACA;
+  font-size:.72rem; font-weight:800; cursor:pointer; font-family:inherit;
+  transition:.15s; white-space:nowrap;
+}
+.activity-reset:hover{ background:#FEE2E2; }
+.activity-reset.is-confirm{
+  background:var(--pencil); color:#fff; border-color:var(--pencil-dark);
+}
+.activity-reset:disabled{ opacity:.6; cursor:not-allowed; }
+.activity-reset-cancel{
+  flex:none; min-height:34px; padding:0 12px; border-radius:9px;
+  background:var(--paper); color:var(--ink-soft); border:1px solid var(--border);
+  font-size:.72rem; font-weight:800; cursor:pointer; font-family:inherit; white-space:nowrap;
+}
+
+/* Satır başına silme: her şubenin kendi kaydını temizler. İki aşamalıdır. */
+/* İdarenin açtığı yazışma: kartın kimden geldiği bir bakışta anlaşılsın. */
+.msg-from-admin{
+  padding:3px 9px; border-radius:99px; background:#3730A3; color:#fff;
+  font-size:.58rem; font-weight:800; letter-spacing:.05em; white-space:nowrap;
+}
+.msg-wait{
+  font-size:.72rem; font-weight:700; color:var(--ink-soft);
+  display:inline-flex; align-items:center; padding:0 4px;
+}
+/* "⭐ Ekstra Analizler" maddeleri düz bir liste hâlinde birbirine karışıyordu.
+   Her madde artık kendi kutusunda: üstünde ince bir renk şeridi, ortalanmış
+   içerik ve şeritle aynı renkte bir alt başlık. Renkler üstteki dört özet
+   kartıyla aynı sırayı izler (kırmızı, yeşil, altın, açık yeşil).
+   Kutu görünümü her ekranda geçerli; iki sütuna geçiş masaüstü bloğunda. */
+.extra-list > li{
+  position:relative;
+  background:var(--card);
+  border:1px solid var(--border);
+  border-radius:14px;
+  padding:14px 12px 12px;
+  text-align:center;
+  align-items:center;
+  gap:5px;
+  overflow:hidden;
+  transition:border-color .15s, box-shadow .15s;
+}
+.extra-list > li::before{
+  content:""; position:absolute; top:0; left:0; right:0; height:3px;
+  background:var(--ea, var(--border));
+}
+.extra-list > li:nth-child(1){ --ea:var(--pencil); }
+.extra-list > li:nth-child(2){ --ea:var(--board); }
+.extra-list > li:nth-child(3){ --ea:var(--gold); }
+.extra-list > li:nth-child(4){ --ea:var(--ok); }
+.extra-list > li:hover{ border-color:var(--ea); box-shadow:0 2px 8px rgba(0,0,0,.06); }
+
+.extra-list > li > span:first-child{
+  color:var(--ea); font-size:.66rem; font-weight:800; letter-spacing:.07em;
+}
+.extra-list > li > span:last-child{ line-height:1.3; overflow-wrap:anywhere; }
+
+/* =========================================================================
+   İSTATİSTİKLER & YAŞ — TEK EKRANA SIĞAN YERLEŞİM (masaüstü)
+   Sayfa doğru diziliyordu ama iç boşluklar ve satır yükseklikleri büyük
+   olduğu için 12 burçlu tablo ekranın altına taşıyordu. Aşağıdaki kurallar
+   yalnızca 1024px üstünde çalışır; telefon/tablet görünümü değişmez.
+   ========================================================================= */
+@media (min-width: 1024px){
+  .dashboard-view > * + *{ margin-top:16px !important; }
+
+  /* Üstteki dört özet kutusu */
+  .dashboard-view .stat-grid{ gap:12px; }
+  .dashboard-view .stat-grid > div{ padding:14px 16px; }
+  .dashboard-view .stat-grid .serif{ line-height:1.05; }
+
+  .dashboard-view .dash-lower{ gap:16px; }
+  .dashboard-view .dash-side > * + *{ margin-top:16px !important; }
+  .dashboard-view .dash-side > div{ padding:16px 18px; }
+  .dashboard-view .dash-side h3{ font-size:1rem; padding-bottom:10px; margin-bottom:12px; }
+
+  /* Dört analiz ve on isim tek sütunda uzuyordu; ikişer sütuna alındı. */
+  .dashboard-view .extra-list{ display:grid; grid-template-columns:1fr 1fr; gap:8px 10px; }
+  .dashboard-view .extra-list > li{ margin-top:0 !important; }
+
+  .dashboard-view .pop-names{ display:grid; grid-template-columns:1fr 1fr;
+    gap:2px 14px; align-content:start; }
+  .dashboard-view .pop-names > *{ margin-top:0 !important; }
+  .dashboard-view .pop-names > div{ padding:4px 8px; }
+
+  /* Burç tablosu: 12 satır, satır başına ~20px kazanç */
+  .dashboard-view .dash-zodiac > div:first-child{ padding:12px 20px; }
+  .dashboard-view .dash-zodiac th{ padding-top:10px; padding-bottom:10px; }
+  .dashboard-view .dash-zodiac td{ padding-top:6px; padding-bottom:6px; }
+}
+
+/* =========================================================================
+   SİSTEM AYARLARI — YATAY ALANI KULLANAN IZGARA
+   Sayfa eskiden 1024px'lik sabit bir sütuna sıkışıyor, kartlar da alt alta
+   dizildiği için "Kısayol Ekle", "Yedekle" ve "Tehlikeli İşlemler" gibi
+   içeriği az olan kutular ekran boyunca yayılıyordu. Artık 12 sütunlu bir
+   ızgara: her kart içeriği kadar yer kaplar ve sayfa tek ekrana yaklaşır.
+
+   Sütun payları (geniş ekran):
+     12 -> başlık şeridi, öğretmen erişim kodları tablosu
+      8 -> uygulama başlığı / logo / tarih / şifre dörtlüsü (içinde 2x2)
+      4 -> kısayol, yedekleme, öğretmen aktivitesi, tehlikeli işlemler
+   ========================================================================= */
+.settings-view.set-grid{ display:grid; grid-template-columns:1fr; gap:16px; align-items:start; }
+/* Izgara hücresi içindeki tablo taşmasın diye. */
+.settings-view.set-grid > *{ min-width:0; }
+
+/* Orta genişlik: dar kartlar ikişerli, geniş olanlar tam satır. */
+@media (min-width: 1024px){
+  .settings-view.set-grid{ grid-template-columns:repeat(12, 1fr); }
+  .settings-view .set-span-4{ grid-column:span 6; }
+  .settings-view .set-span-8{ grid-column:span 12; }
+  .settings-view .set-span-12{ grid-column:span 12; }
+}
+
+/* Geniş ekran: asıl hedeflenen yerleşim. */
+@media (min-width: 1400px){
+  .settings-view .set-span-4{ grid-column:span 4; }
+  .settings-view .set-span-8{ grid-column:span 8; }
+}
+
+.duy-select{
+  width:100%; padding:11px 13px; font-family:inherit; font-size:.9rem; color:var(--ink);
+  background:var(--card); border:1px solid var(--border); border-radius:11px; outline:none;
+  min-height:44px;
+}
+.duy-select:focus{ border-color:var(--gold); box-shadow:0 0 0 3px rgba(176,141,87,.18); }
+/* Kutunun içine "1/F - Mine Kartal" gibi kısa bir metin giriyor; ekran
+   boyunca uzanması gereksizdi. Telefonda tam genişlik kalır. */
+@media (min-width: 768px){
+  .duy-select{ max-width:340px; }
+}
+
+.activity-row-actions{ display:flex; align-items:center; gap:5px; flex:none; }
+.activity-row-del{
+  min-height:30px; padding:0 9px; border-radius:8px; cursor:pointer; font-family:inherit;
+  background:var(--paper); color:var(--ink-soft); border:1px solid var(--border);
+  font-size:.74rem; font-weight:800; white-space:nowrap; transition:.15s;
+}
+.activity-row-del:hover{ background:#FEE2E2; color:var(--pencil-dark); border-color:#FECACA; }
+.activity-row-del.is-confirm{
+  background:var(--pencil); color:#fff; border-color:var(--pencil-dark); font-size:.68rem;
+}
+.activity-row-del:disabled{ opacity:.6; cursor:not-allowed; }
+.activity-row-cancel{
+  min-height:30px; padding:0 8px; border-radius:8px; cursor:pointer; font-family:inherit;
+  background:transparent; color:var(--ink-soft); border:1px solid var(--border);
+  font-size:.68rem; font-weight:800; white-space:nowrap;
+}
+
+@media (max-width: 767px){
+  .activity-card .activity-tab{ font-size:.73rem; min-height:40px; padding:0 4px; }
+  .activity-refresh{ width:34px; height:34px; font-size:.95rem; }
+  .activity-tabs{ gap:5px; }
+  .activity-teacher{ font-size:.8rem; }
+  .activity-time{ font-size:.78rem; min-width:58px; padding:5px 7px; }
+  .activity-reset, .activity-reset-cancel{ min-height:38px; }
+  .activity-row-del, .activity-row-cancel{ min-height:36px; }
+  .settings-view .activity-row-actions > button{ width:auto; }
+  .activity-time{ min-width:52px; }
+  .settings-view .activity-foot-row > button{ width:auto; }
+  /* Ayarlar ekranındaki genel "tam genişlik buton" kuralı bu kartın
+     sekmelerini bozmasın. */
+  .settings-view .activity-tabs > button{ width:auto; }
+}
+
+
+/* =========================================================================
+   =========================================================================
+   MOBİL UYGULAMA KATMANI  (≤767px)
+   -------------------------------------------------------------------------
+   Bu bölüm, telefonda arayüzün "küçültülmüş masaüstü" gibi değil, gerçek bir
+   mobil uygulama gibi davranmasını sağlar. Dosyanın EN SONUNDA durur ki
+   yukarıdaki kurallardan sonra uygulansın.
+
+   Bölümlerin tamamı @media (max-width:767px) içindedir; 768px ve üstünde
+   TEK BİR KURAL bile devreye girmez, masaüstü görünümü birebir korunur.
+
+   İçindekiler:
+     0. Ortak değişkenler ve güvenlik kalkanları (yatay taşma, çentik payı)
+     1. Üst çubuk (header)
+     2. Kenar çubuğu / çekmece
+     3. Alt gezinme çubuğu  (.app-bottomnav)
+     4. İçerik alanı ve boşluklar
+     5. Modal / açılır pencereler  ->  alt sayfa (bottom sheet)
+     6. Dokunma hedefleri ve form alanları
+     7. Öğrenci listesi: yapışkan arama, sıkışık sayaçlar, satıra dokunma
+     8. Formlar: yapışkan kaydet şeridi
+     9. Bildirim (toast) konumu
+    10. Çok dar ekranlar (≤360px)
+    11. Erişilebilirlik ve hareket tercihi
+   ========================================================================= */
+
+/* -------------------------------------------------------------------------
+   0. ÖLÇÜ DEĞİŞKENLERİ
+   Yalnızca değişken tanımıdır; tek başına hiçbir öğeye stil uygulamaz, bu
+   yüzden masaüstünde bir etkisi yoktur. Aşağıdaki mobil kurallar bunları
+   kullanır. env(safe-area-inset-*) desteklenmeyen tarayıcıda 0px'e düşer.
+   ------------------------------------------------------------------------- */
+:root{
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --topbar-h: 62px;   /* gerçek ölçüm: 10px dolgu + 42px düğme + 10px dolgu */
+  --bottomnav-h: 62px;
+}
+
+@media (max-width: 767px){
+
+  /* Ölçüler bu noktadan sonra mobil değerlerini alır */
+  :root{ --tap:44px; --r:12px; }
+
+  /* -------------------------------------------------------------------
+     YATAY TAŞMA KALKANI
+     Tek bir taşan öğe bütün sayfayı yatay kaydırılabilir yapar; mobilde en
+     çok şikâyet edilen sorun budur. Kurallar bilinçli olarak SADECE mobilde
+     çalışır — masaüstünde geniş tabloların yatay kayması gerekiyor.
+     ------------------------------------------------------------------- */
+  html{ overflow-x:hidden; }
+  body{ overflow-x:clip; }              /* clip: yeni kaydırma bağlamı açmaz */
+  @supports not (overflow: clip){
+    body{ overflow-x:hidden; }
+  }
+  img, video, canvas, iframe{ max-width:100%; }
+  pre, code{ overflow-x:auto; max-width:100%; }
+  /* Uzun TC, e-posta, öğretmen adı gibi boşluksuz metinler satır kırsın */
+  .msg-body, .duy-body, .cd-empty-text, .activity-teacher, .activity-sub{
+    overflow-wrap:anywhere;
+  }
+  /* Hiçbir kutu ana genişliği aşamaz */
+  main > *, main > * > *{ max-width:100%; }
+  .anim-in{ animation-duration:.22s; }   /* mobilde daha çevik his */
+
+  /* ---------------------------------------------------------------------
+     1. ÜST ÇUBUK
+     Çentiğin altına girmez; başlık uzun okul adlarında tek satırda kırpılır.
+     --------------------------------------------------------------------- */
+  .app-topbar{
+    padding-top:calc(10px + var(--safe-t)) !important;
+    padding-bottom:10px !important;
+    padding-left:calc(12px + var(--safe-l)) !important;
+    padding-right:calc(12px + var(--safe-r)) !important;
+    height:calc(var(--topbar-h) + var(--safe-t));   /* değişkenle birebir aynı kalsın */
+    gap:10px !important;
+  }
+  .app-topbar h1{ font-size:.88rem !important; line-height:1.25; }
+  .app-topbar img{ width:32px !important; height:32px !important; }
+  /* Sağdaki 40px'lik hizalama boşluğu daralt: başlığa yer kalsın */
+  .app-topbar > span:last-child{ width:8px !important; height:auto !important; }
+  .app-topbar button{ min-width:42px; min-height:42px; }
+
+  /* ---------------------------------------------------------------------
+     2. KENAR ÇUBUĞU (çekmece)
+     Yükseklik dvh ile ölçülür: iOS'ta adres çubuğu gizlenince 100vh taşıyor,
+     menünün altı kesiliyordu.
+     --------------------------------------------------------------------- */
+  .app-sidebar{
+    width:min(84vw, 300px);
+    height:100dvh !important;
+    padding-top:var(--safe-t);
+    padding-bottom:var(--safe-b);
+    overscroll-behavior:contain;
+  }
+  .app-sidebar .p-6:first-of-type{ padding:14px 16px !important; }
+  .app-sidebar img{ width:56px !important; height:56px !important; margin-bottom:8px !important; }
+  .app-sidebar h1{ font-size:.95rem !important; }
+  .app-sidebar nav{ padding:10px 12px !important; }
+  .app-sidebar nav button{
+    min-height:48px; padding:0 14px !important; font-size:.85rem !important;
+  }
+  .app-sidebar nav .space-y-2 > * + *{ margin-top:6px !important; }
+  .app-sidebar > div:last-child{ padding:12px 16px !important; }
+  .app-sidebar > div:last-child button{ min-height:46px; }
+  .app-sidebar-backdrop{ backdrop-filter:blur(1px); }
+
+  /* ---------------------------------------------------------------------
+     3. ALT GEZİNME ÇUBUĞU
+     Beş hedef, her biri ≥56px dokunma alanı. Klavye açıldığında gizlenir
+     (body.kbd-open — app.js visualViewport ile ekler), böylece yazarken
+     input ve butonların üstünü kapatmaz.
+     --------------------------------------------------------------------- */
+  .app-bottomnav{
+    position:fixed;
+    left:0; right:0; bottom:0;
+    z-index:45;
+    display:flex;
+    align-items:stretch;
+    background:var(--board);
+    border-top:1px solid rgba(255,255,255,.08);
+    box-shadow:0 -4px 18px rgba(28,43,51,.22);
+    padding-bottom:var(--safe-b);
+    padding-left:var(--safe-l);
+    padding-right:var(--safe-r);
+    transition:transform .2s ease;
+  }
+  body.kbd-open .app-bottomnav{
+    transform:translateY(110%);
+    pointer-events:none;
+  }
+  .bn-item{
+    flex:1 1 0;
+    min-width:0;
+    min-height:56px;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    gap:3px;
+    padding:6px 2px;
+    background:none;
+    border:0;
+    border-radius:0;
+    color:rgba(255,255,255,.62);
+    font-family:inherit;
+    cursor:pointer;
+    -webkit-tap-highlight-color:transparent;
+    transition:color .15s;
+  }
+  .bn-item:active{ background:rgba(255,255,255,.07); }
+  .bn-item.is-on{ color:#fff; }
+  .bn-icon{
+    position:relative;
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    width:26px; height:24px;
+  }
+  .bn-icon svg{ width:21px; height:21px; }
+  /* Etkin sekmenin altında ince kırmızı çizgi — hangi ekranda olduğunuz belli olsun */
+  .bn-item.is-on::before{
+    content:"";
+    position:absolute;
+    top:0; left:50%;
+    width:26px; height:3px;
+    transform:translateX(-50%);
+    border-radius:0 0 3px 3px;
+    background:var(--pencil);
+  }
+  .bn-item{ position:relative; }
+  .bn-label{
+    font-size:.63rem;
+    font-weight:800;
+    letter-spacing:.01em;
+    line-height:1;
+    max-width:100%;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap;
+  }
+  .bn-badge{
+    position:absolute;
+    top:-3px; right:-6px;
+    min-width:16px; height:16px;
+    padding:0 4px;
+    border-radius:9999px;
+    background:var(--pencil);
+    border:2px solid var(--board);
+    color:#fff;
+    font-size:.58rem;
+    font-weight:900;
+    line-height:1;
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+  }
+
+  /* ---------------------------------------------------------------------
+     4. İÇERİK ALANI
+     Alt çubuğun arkasında içerik kalmasın; yanlarda çentik payı bırakılsın.
+     --------------------------------------------------------------------- */
+  /* main.app-main : "main" tek başına yetmez — öğe Tailwind'in .p-4 sınıfını
+     taşır ve o kural da !important'tır. Sınıf seçicisi element seçicisini
+     yendiği için iç boşluk buradan verilmelidir. */
+  main.app-main{
+    padding-left:calc(12px + var(--safe-l)) !important;
+    padding-right:calc(12px + var(--safe-r)) !important;
+    padding-top:12px !important;
+    padding-bottom:calc(var(--bottomnav-h) + var(--safe-b) + 14px) !important;
+    overflow-y:visible !important;   /* iç içe kaydırma alanı oluşmasın */
+  }
+  body.kbd-open main.app-main{
+    padding-bottom:18px !important;  /* klavye açıkken alt çubuk yok, boşluk da gerekmez */
+  }
+
+  /* Bölüm başlığı kartları: dikey, kompakt */
+  .page-hero{ padding:12px 13px !important; }
+
+  /* ---------------------------------------------------------------------
+     5. MODAL -> ALT SAYFA (bottom sheet)
+     Telefonda ortada duran küçük kart yerine, ekranın altından yükselen
+     ve başparmakla kapatılabilen bir panel. Yükseklik dvh ile ölçülür,
+     böylece klavye açıldığında panel kısalır ve içeriği kaymaya devam eder.
+     --------------------------------------------------------------------- */
+  .modal-overlay{
+    align-items:flex-end !important;
+    justify-content:stretch !important;
+    padding:0 !important;
+  }
+  .modal-sheet{
+    width:100% !important;
+    max-width:none !important;
+    max-height:92dvh !important;
+    margin:0 !important;
+    border-radius:20px 20px 0 0 !important;
+    display:flex !important;
+    flex-direction:column;
+    overflow:hidden !important;
+    padding-bottom:var(--safe-b);
+    animation:sheetUp .24s cubic-bezier(.2,.8,.3,1) both;
+  }
+  @keyframes sheetUp{ from{ transform:translateY(14%); opacity:.6; } to{ transform:translateY(0); opacity:1; } }
+
+  /* Üstte tutamak çizgisi — "yukarıdan aşağı kapatılır" hissi */
+  .modal-sheet::before{
+    content:"";
+    flex:none;
+    width:40px; height:4px;
+    margin:8px auto 2px;
+    border-radius:99px;
+    background:var(--border);
+  }
+  /* Koyu başlıklı panellerde tutamak beyaz olsun */
+  .modal-sheet-tall::before{ background:rgba(28,43,51,.18); }
+
+  /* Panel gövdesi kayar, başlık ve alt buton şeridi sabit kalır */
+  .modal-sheet > .p-6{
+    overflow-y:auto;
+    overscroll-behavior:contain;
+    -webkit-overflow-scrolling:touch;
+  }
+  /* Alt buton şeridi: tam genişlik, eşit, parmak boyu */
+  .modal-sheet > .px-6.py-4,
+  .modal-sheet > .px-6.pb-6{
+    flex:none;
+    display:flex !important;
+    gap:8px !important;
+    padding:12px 14px calc(12px + var(--safe-b)) !important;
+  }
+  .modal-sheet > .px-6.py-4 > button,
+  .modal-sheet > .px-6.pb-6 > button{
+    flex:1 1 0;
+    min-height:48px;
+    justify-content:center;
+    font-size:.88rem !important;
+  }
+  /* Onay penceresinde "İptal" görsel olarak geri planda kalsın */
+  .modal-sheet > .px-6.py-4 > button:first-child{
+    background:var(--paper);
+    border:1px solid var(--border);
+  }
+  /* Uzun paneller (toplu önizleme, istatistik detayı, şube seçimi) */
+  .modal-sheet-tall{ height:92dvh; }
+  .modal-sheet-tall > .flex-1{ overscroll-behavior:contain; }
+  .modal-sheet-tall .px-6.py-4:first-child{ padding:12px 14px !important; }
+  .modal-sheet-tall h3{ font-size:1rem !important; }
+
+  /* ---------------------------------------------------------------------
+     6. DOKUNMA HEDEFLERİ VE FORM ALANLARI
+     Apple/Google'ın önerdiği taban 44px. Tablo satırındaki ikon butonları
+     dahil her dokunulabilir öğe bu ölçüye çekilir.
+     --------------------------------------------------------------------- */
+  input:not([type="checkbox"]):not([type="radio"]),
+  select, textarea{
+    min-height:var(--tap);
+    font-size:16px !important;   /* iOS odakta yakınlaştırmasın */
+  }
+  select{
+    background-image:none;       /* yerel oku kullan, metne yer kalsın */
+    padding-right:10px;
+  }
+  input[type="checkbox"], input[type="radio"]{
+    width:22px; height:22px; flex:none;
+  }
+  /* Onay kutulu satırların tamamı dokunulabilir olsun */
+  label:has(> input[type="checkbox"]){ min-height:var(--tap); }
+
+  table.tbl-cards tbody button{
+    min-width:44px !important;
+    min-height:44px !important;
+  }
+  table.tbl-cards tbody td[data-label="İşlemler"] svg,
+  table.tbl-cards tbody td[data-label="İşlem"] svg{ width:17px; height:17px; }
+  /* Eylem alanı biraz genişledi; satırın sağ payı da onunla uyumlu */
+  table.tbl-cards tbody tr{ padding-right:112px; }
+  table.tbl-cards tbody td[data-label="İşlemler"],
+  table.tbl-cards tbody td[data-label="İşlem"],
+  table.tbl-cards tbody td[data-label="Şube"]{ min-width:96px; }
+
+  /* Dar veri tabloları (burç dağılımı): karta dönüşmez, sıkıştırılır.
+     Dört sütun 320px'e rahat sığsın diye boşluk ve yazı ölçüsü düşürülür. */
+  .tbl-compact th, .tbl-compact td{
+    padding-left:8px !important; padding-right:8px !important;
+    padding-top:9px !important; padding-bottom:9px !important;
+    font-size:.8rem !important;
+  }
+  .tbl-compact th{ font-size:.68rem !important; line-height:1.2; }
+  .tbl-compact td:first-child{ font-size:.78rem !important; }
+  .tbl-compact .text-lg, .tbl-compact .text-base{ font-size:.88rem !important; }
+
+  /* Satıra dokunma geri bildirimi */
+  .row-tap{ cursor:pointer; -webkit-tap-highlight-color:rgba(193,68,45,.08); }
+  .row-tap:active{ background:var(--paper) !important; }
+
+  /* ---------------------------------------------------------------------
+     7. ÖĞRENCİ LİSTESİ
+     --------------------------------------------------------------------- */
+  /* Arama kutusu ve üç düğme, kaydırırken yukarıda kalır: uzun listede
+     aramaya dönmek için başa gitmek gerekmez. */
+  .list-toolbar{
+    position:sticky;
+    top:calc(var(--topbar-h) + var(--safe-t));
+    z-index:18;
+    padding:10px !important;
+    gap:8px !important;
+    align-items:stretch !important;
+    border-radius:14px !important;
+    box-shadow:0 3px 10px rgba(28,43,51,.07) !important;
+  }
+  .list-toolbar h2{ display:none; }          /* başlık zaten üst çubukta */
+  .list-toolbar input{ padding-top:0 !important; padding-bottom:0 !important; }
+  .list-toolbar .toolbar-wrap{ gap:6px !important; }
+  .list-toolbar .toolbar-wrap > button{
+    flex:1 1 0; min-width:0; min-height:44px;
+    padding:0 6px !important; font-size:.75rem !important;
+  }
+  .list-toolbar .toolbar-wrap > button svg{ width:15px; height:15px; flex:none; }
+
+  /* Sayaç kartları: iki sütun, alçak ve okunur */
+  .list-stats{ gap:8px !important; }
+  .list-stats > div{ padding:10px 11px !important; }
+  .list-stats p:first-child{ font-size:.62rem !important; line-height:1.25; }
+  .list-stats .text-2xl{ font-size:1.25rem !important; margin-top:2px !important; }
+  .list-stats .text-base{ font-size:.86rem !important; }
+  .list-stats .mt-1{ margin-top:2px !important; }
+
+  /* Filtre alanları: etiket + alan, iki sütun */
+  .list-filters{ gap:8px !important; }
+  .list-filters label{ font-size:.62rem !important; margin-bottom:3px !important; }
+
+  /* ---------------------------------------------------------------------
+     8. FORMLAR — yapışkan kaydet şeridi
+     Uzun kayıt formunda "Kaydet" ekranın altında, her zaman elinizin altında.
+     --------------------------------------------------------------------- */
+  /* overflow:hidden bir kutunun içinde sticky çalışmaz; mobilde serbest
+     bırakılır, koyu başlığın üst köşeleri kendi yarıçapını alır. */
+  .form-card{ overflow:visible !important; }
+  .form-card-head{ border-radius:14px 14px 0 0; }
+
+  .form-actions{
+    position:sticky;
+    bottom:calc(var(--bottomnav-h) + var(--safe-b));
+    z-index:16;
+    margin:8px -12px 0;
+    padding:10px 12px !important;
+    background:linear-gradient(180deg, rgba(250,247,240,0), var(--paper) 26%);
+  }
+  body.kbd-open .form-actions{ bottom:0; }
+  .form-actions > button{
+    width:100%;
+    min-height:50px;
+    font-size:.95rem !important;
+    box-shadow:0 4px 14px rgba(193,68,45,.28) !important;
+  }
+
+  /* ---------------------------------------------------------------------
+     9. BİLDİRİM (toast)
+     Üst çubuğun hemen altında, iki yana tam genişlikte. Uzun hata metinleri
+     ekrandan taşmadan iki satıra iner; alt gezinme çubuğuyla çakışmaz.
+     --------------------------------------------------------------------- */
+  .toast-wrap{
+    top:calc(var(--topbar-h) + var(--safe-t) + 8px) !important;
+    left:12px !important;
+    right:12px !important;
+    width:auto !important;
+    max-width:none !important;
+    padding:11px 13px !important;
+    border-radius:13px !important;
+  }
+  .toast-wrap span{ font-size:.82rem !important; line-height:1.4; }
+  .toast-wrap svg{ flex:none; }
+
+  /* ---------------------------------------------------------------------
+     10. ÇOK DAR EKRANLAR (≤360px) — iPhone SE, Galaxy A0x
+     --------------------------------------------------------------------- */
+  @media (max-width: 360px){
+    main.app-main{ padding-left:calc(9px + var(--safe-l)) !important;
+                   padding-right:calc(9px + var(--safe-r)) !important; }
+    .list-filters{ grid-template-columns:1fr !important; }
+    .list-stats > div{ padding:9px !important; }
+    .list-stats p:first-child{ font-size:.58rem !important; }
+    .list-stats .text-2xl{ font-size:1.15rem !important; }
+    .bn-label{ font-size:.58rem; }
+    .bn-icon svg{ width:20px; height:20px; }
+    /* Kart satırında eylem alanı biraz daralır, ada daha çok yer kalır */
+    table.tbl-cards tbody tr{ padding-right:104px; padding-left:11px; }
+    table.tbl-cards tbody td[data-label="Şube"] select{ width:94px; }
+    .app-topbar h1{ font-size:.82rem !important; }
+    .cd-grid{ grid-template-columns:1fr !important; }
+  }
+
+  /* ---------------------------------------------------------------------
+     10b. GERÇEK CİHAZ ÖLÇÜMÜNDEN ÇIKAN DÜZELTMELER
+     Aşağıdakiler 320/360/375/390px'te Chromium ile ölçülerek bulundu:
+     dokunma hedefi 40px'in altında kalan öğeler ve taşan bir buton grubu.
+     --------------------------------------------------------------------- */
+
+  /* Şube kutucuğundaki öğretmen adı 14px yüksekliğindeydi — parmakla
+     isabet ettirmek imkânsızdı. Kutucuğun içinde kaldığı için yükseklik
+     dolgu (padding) ile büyütülür, yerleşim bozulmaz.
+     (Yukarıdaki "button.cd-teacher{min-height:0}" kuralını bilerek ezer.) */
+  button.cd-teacher{
+    min-height:40px !important;
+    padding:9px 2px !important;
+    margin-top:2px !important;
+    align-items:center;
+  }
+
+  /* Şube seçme kutuları ve bölüm sekmeleri 34–38px idi */
+  .cd-select{ min-height:44px !important; font-size:16px !important; }
+  .msg-section-btn{ min-height:56px !important; }
+  .activity-toggle{ min-height:44px !important; padding-bottom:8px !important; }
+
+  /* İletiler araç çubuğu: üç buton tek satıra sığmayıp "Yeni Mesaj"
+     ekranın dışına taşıyordu. Sarma açılır ve etiketler kırpılmadan
+     iki satıra iner. */
+  .messages-view .msg-toolbar{ flex-wrap:wrap; }
+  .messages-view .msg-toolbar > button,
+  .messages-view .msg-filters > button{
+    flex:1 1 auto;
+    min-width:0;
+    max-width:100%;
+    white-space:normal !important;
+    line-height:1.25;
+    padding:6px 8px !important;
+    min-height:44px !important;
+  }
+
+  /* ---------------------------------------------------------------------
+     11. ERİŞİLEBİLİRLİK / AKICILIK
+     --------------------------------------------------------------------- */
+  /* Klavyeyle veya dış klavyeyle gezenler için görünür odak halkası */
+  a:focus-visible, button:focus-visible,
+  input:focus-visible, select:focus-visible, textarea:focus-visible{
+    outline:2px solid var(--gold);
+    outline-offset:2px;
+  }
+  /* Kaydırma zinciri: modal içinde kaydırırken arka sayfa oynamasın */
+  /* .cd-tablewrap bilerek DIŞARIDA bırakıldı: mobilde o kutu yükseklik
+     sınırı olmadan sayfa ile birlikte kaymalıdır. "contain" verildiğinde
+     kutu kendi başına kaydırma bağlamı sayılıyor, içinde kayacak yer
+     olmadığı için dokunuş sayfaya aktarılmıyor ve liste hizasında sayfa
+     donuyordu. (Şubeler ekranındaki "isimlere gelince kilitleniyor" hatası.) */
+  .modal-sheet, .app-sidebar{ overscroll-behavior:contain; }
+  /* Mobilde ağır gölge ve blur'ları hafiflet — kaydırma daha akıcı olur */
+  .shadow-2xl{ box-shadow:0 8px 26px rgba(28,43,51,.20) !important; }
+  .backdrop-blur-sm{ backdrop-filter:none !important; }
+  .modal-overlay{ background:rgba(0,0,0,.55) !important; }
+  /* Dokunmatik kaydırma ivmesi */
+  .modal-sheet > .flex-1{ -webkit-overflow-scrolling:touch; }
+}
+
+/* Hareket azaltma tercihi: geçişleri kapat (her ekran boyutunda) */
+@media (prefers-reduced-motion: reduce){
+  .app-sidebar, .app-bottomnav, .modal-sheet, .anim-in{
+    transition:none !important;
+    animation:none !important;
+  }
+}
+
+/* 768px ve üstü: alt gezinme çubuğu yok. Tek kural, tek yer. */
+@media (min-width: 768px){
+  .app-bottomnav{ display:none !important; }
+}
+
+/* =========================================================================
+   =========================================================================
+   MOBİL SIKIŞTIRMA KATMANI  (≤767px)
+   -------------------------------------------------------------------------
+   Telefonda üç ekran gereğinden uzundu ve çok kaydırma istiyordu:
+     A) İstatistikler — dört özet kartı alt alta tek sütundaydı.
+     B) Sistem Ayarları — sekiz kart açık hâlde alt alta duruyordu.
+     C) Şubeler — yeşil başlık kartındaki dört düğme alt alta uzuyordu.
+
+   Bu bölüm dosyanın EN SONUNDA durur; yukarıdaki mobil kuralları bilerek
+   ezer. 768px ve üstünde tek bir kural bile devreye girmez, masaüstü
+   görünümü birebir korunur.
+   ========================================================================= */
+
+/* -------------------------------------------------------------------------
+   A. İSTATİSTİKLER — DÖRT ÖZET KARTI 2×2
+   Kartlar tek sütunda dört ekran yüksekliği kaplıyordu; ikişerli iki sıraya
+   alındı. İçerik ölçüleri 320px'te bile taşmayacak şekilde küçültüldü.
+   ------------------------------------------------------------------------- */
+@media (max-width: 767px){
+  .stat-grid{
+    grid-template-columns:1fr 1fr !important;
+    gap:8px !important;
+    align-items:stretch;
+  }
+  .stat-grid > div{
+    padding:11px 11px 12px !important;
+    display:flex; flex-direction:column;
+  }
+
+  /* Başlık artık tam satır (tek sütundaki "yan yana" düzen iki sütunda
+     sığmıyordu); rakam bir alt satırda büyük durur. */
+  .stat-grid > div > p:first-child{
+    display:block !important;
+    margin:0 0 3px !important;
+    font-size:.6rem !important;
+    letter-spacing:.04em !important;
+    line-height:1.25;
+  }
+  .stat-grid > div > div{ margin-top:0 !important; }
+
+  /* Rakam + yanındaki açıklama: dar sütunda alt satıra insin */
+  .stat-grid .items-baseline{ flex-wrap:wrap; gap:0 5px !important; }
+  .stat-grid .text-4xl{ font-size:1.6rem !important; line-height:1.05 !important; }
+  .stat-grid .text-2xl{ font-size:1.12rem !important; line-height:1.15 !important; }
+  .stat-grid .text-sm{ font-size:.63rem !important; line-height:1.25 !important; }
+
+  /* Cinsiyet / uyruk satırları */
+  .stat-grid .gap-4{ gap:8px !important; }
+  .stat-grid .mt-2{ margin-top:5px !important; }
+  .stat-grid .mt-1{ margin-top:3px !important; }
+  .stat-grid .pt-2{ padding-top:4px !important; }
+  /* DİKKAT: yalnızca "Toplam Öğrenci" kartındaki cinsiyet/uyruk şeritleri
+     (.gap-4) küçültülür. Daha önce burada .mt-1 seçicisi vardı; "Kayıt
+     Başvurusu" ve "Yaş Ortalaması" kartlarının büyük rakamı da o sınıfı
+     taşıdığı için yanlışlıkla minik görünüyordu. */
+  .stat-grid > div > div.gap-4{ font-size:.66rem !important; }
+  .stat-grid > div > div.gap-4.pt-2 span{ font-size:.6rem !important; }
+
+  /* Anasınıfı / Malzeme kartındaki iki mini satır */
+  .stat-grid .space-y-2 > * + *{ margin-top:5px !important; }
+  .stat-grid .p-2{ padding:5px 7px !important; }
+  .stat-grid .p-2 .text-sm{ font-size:.58rem !important; line-height:1.2; }
+  .stat-grid .p-2 .text-base{ font-size:.76rem !important; }
+  /* "Anasınıfına Giden" iki satıra kırılıyordu; rakama sabit yer ayrılır */
+  .stat-grid .p-2 > span:last-child{ flex:none; padding-left:4px; }
+
+  /* Ekstra Analizler kutuları da ikişerli — dört madde tek ekrana sığsın */
+  .dashboard-view .extra-list{
+    display:grid !important;
+    grid-template-columns:1fr 1fr;
+    gap:8px;
+  }
+  .dashboard-view .extra-list > li{
+    margin-top:0 !important;
+    padding:10px 8px 9px !important;
+  }
+  .dashboard-view .extra-list > li > span:first-child{ font-size:.58rem; }
+  .dashboard-view .extra-list > li > span:last-child{ font-size:.76rem !important; }
+}
+
+@media (max-width: 360px){
+  .stat-grid > div{ padding:9px 8px 10px !important; }
+  .stat-grid .text-4xl{ font-size:1.4rem !important; }
+  .stat-grid > div > p:first-child{ font-size:.55rem !important; }
+  .stat-grid > div > div.gap-4{ font-size:.6rem !important; }
+}
+
+/* -------------------------------------------------------------------------
+   B. SİSTEM AYARLARI — KATLANIR KARTLAR
+   Sekiz bölüm açık hâlde ekranın dört-beş boyu kadar uzuyordu. Mobilde her
+   kart başlığa dokununca açılan bir bölüme dönüşür; hepsi kapalı başlar,
+   böylece bütün ayarlar tek ekranda listelenir.
+   Masaüstünde (≥768px) gövde her zaman açıktır — aşağıdaki bloğa bakınız.
+   ------------------------------------------------------------------------- */
+.set-head{
+  display:flex; align-items:center; justify-content:space-between; gap:10px;
+  width:100%; padding:0 0 6px; margin:0;
+  background:none; border:0; border-bottom:1px solid var(--border);
+  font-family:inherit; text-align:left; color:inherit;
+}
+.set-head > h3{ margin:0; }
+.set-caret{
+  display:none; flex:none;
+  font-size:.7rem; font-weight:900; color:var(--ink-soft);
+  transition:transform .18s ease;
+}
+
+@media (min-width: 768px){
+  /* Masaüstü: başlık düz bir başlıktır, gövde her zaman görünür. */
+  .set-head{ cursor:default; }
+  .set-card .set-body{ display:block !important; }
+}
+
+@media (max-width: 767px){
+  .settings-view .set-card{ padding:9px 13px !important; }
+  .set-head{
+    cursor:pointer; min-height:38px; padding:0 0 8px;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .set-head:active{ opacity:.7; }
+  .set-head > h3{ font-size:.88rem !important; line-height:1.3; }
+  .set-caret{ display:inline-block; }
+  .set-card.is-open .set-caret{ transform:rotate(90deg); }
+
+  /* Kapalı kart yalnızca başlık kadar yer kaplar */
+  .set-card .set-body{ display:none; }
+  .set-card.is-open .set-body{ display:block; padding-top:10px; }
+  /* Kapalıyken başlığın altındaki çizgi gereksiz — kart zaten çerçeveli */
+  .set-card:not(.is-open) .set-head{ border-bottom:0; padding-bottom:0; }
+
+  /* Kartlar arası boşluk daralsın; liste hâline gelsin */
+  .settings-view.set-grid{ gap:8px !important; }
+  .settings-view .set-span-8{ gap:8px !important; }
+
+  /* Bölüm içindeki açıklama metinleri: küçük ve sıkışık */
+  .set-card .set-body > p:first-child{
+    font-size:11px !important; line-height:1.45 !important;
+    margin-bottom:2px;
+  }
+
+  /* Üst başlık şeridi: açıklama telefonda gereksiz yer kaplıyordu */
+  .settings-view .set-hero{ padding:10px 12px !important; gap:10px !important; }
+  .settings-view .set-hero p{ display:none; }
+  .settings-view .set-hero h2{ font-size:.95rem !important; }
+  .settings-view .set-hero > div:first-child{ padding:7px !important; }
+  .settings-view .set-hero svg{ width:18px; height:18px; }
+  .settings-view .set-hero button{
+    padding:8px 10px !important; font-size:.68rem !important;
+    min-height:38px; border-radius:10px !important;
+  }
+
+  /* Öğretmen aktivitesi kartı da aynı ölçüde olsun */
+  .settings-view .activity-card{ padding:9px 13px !important; }
+  .settings-view .activity-toggle{ min-height:38px !important; }
+  /* Kapalıyken başlığın altındaki çizgi boşta kalıyordu */
+  .settings-view .activity-toggle:not(.is-open){ border-bottom:0; padding-bottom:0; }
+}
+
+/* -------------------------------------------------------------------------
+   C. ŞUBELER — YEŞİL BAŞLIK KARTI 2×2
+   Dört düğme (Liste Yükle / Excele Aktar / Sınıf Listesi / Temizle) alt alta
+   tam genişlikte duruyordu; kart tek başına ekranın yarısını yiyordu.
+   Burada ikişerli iki sıraya alınır ve açıklama metni gizlenir.
+   ------------------------------------------------------------------------- */
+@media (max-width: 767px){
+  .classes-view .page-hero{ padding:11px 12px !important; gap:9px !important; }
+  .classes-view .page-hero p{ display:none; }      /* açıklama başlıkta zaten belli */
+  .classes-view .page-hero h2{ font-size:1rem !important; }
+  .classes-view .page-hero .shrink-0{ padding:7px !important; }
+  .classes-view .page-hero svg{ width:18px; height:18px; }
+
+  .classes-view .hdr-actions{
+    display:grid !important;
+    grid-template-columns:1fr 1fr;
+    gap:7px !important;
+    width:100%;
+  }
+  .classes-view .hdr-actions > button{
+    width:100%;
+    min-height:42px !important;
+    padding:0 8px !important;
+    font-size:.73rem !important;
+    line-height:1.2;
+    gap:5px !important;
+    text-align:center;
+    white-space:normal !important;
+    border-radius:11px !important;
+  }
+  .classes-view .hdr-actions > button svg{ width:15px; height:15px; flex:none; }
+}
+
+@media (max-width: 340px){
+  .classes-view .hdr-actions > button{ font-size:.68rem !important; }
+  .classes-view .hdr-actions > button svg{ display:none; }
+}
+
+/* -------------------------------------------------------------------------
+   D. KAYIT EKRANI — TOPLU YÜKLEME ŞERİDİ VE MANUEL FORM
+   Telefonda iki sorun vardı: "Toplu Kayıt Yükleme" kutusu ekranın altıda
+   birini kaplıyordu, altındaki manuel form ise beş alan alt alta olduğu
+   için iki ekran boyu uzuyordu. Burada kutu tek şeride, form ise ikili
+   ızgaraya indirilir. Masaüstü görünümü değişmez.
+   ------------------------------------------------------------------------- */
+@media (max-width: 767px){
+
+  /* ---------- Toplu Kayıt Yükleme ---------- */
+  .bulk-card{
+    padding:10px 12px !important;
+    margin-bottom:10px !important;
+    gap:7px !important;
+    align-items:stretch !important;
+  }
+  .bulk-card h3{ font-size:.85rem !important; margin:0 !important; }
+  .bulk-card p{ display:none; }              /* açıklama başlıktan zaten belli */
+  .bulk-card > div:first-child{ width:100%; }
+  .bulk-actions{
+    display:grid !important;
+    grid-template-columns:1fr 1fr;
+    gap:7px !important;
+    width:100%;
+  }
+  .bulk-actions > button{
+    width:100%; min-height:40px !important;
+    padding:0 8px !important; font-size:.78rem !important;
+    justify-content:center; white-space:nowrap;
+  }
+  .bulk-actions > button svg{ width:15px; height:15px; flex:none; }
+
+  /* ---------- Manuel Öğrenci Ekle: başlık ---------- */
+  .form-card-head{ padding:11px 13px !important; }
+  .form-card-head h2{ font-size:1rem !important; }
+  .form-card-head p{ display:none; }
+  .form-card form{ padding:12px 13px !important; }
+  .form-card form.space-y-4 > * + *{ margin-top:10px !important; }
+
+  /* ---------- Alanlar: ikili ızgara ----------
+     Sıra: 1 TC · 2 Ad Soyad · 3 Doğum Tarihi · 4 Cinsiyet · 5 Veli Telefonu.
+     Uzun alanlar tam satır, kısa iki alan (tarih + cinsiyet) yan yana. */
+  .form-grid{
+    grid-template-columns:1fr 1fr !important;
+    gap:8px 8px !important;
+  }
+  .form-grid > div:nth-child(1),
+  .form-grid > div:nth-child(2){ grid-column:1 / -1; }
+  /* 5 Veli Telefonu + 6 Okul No: yan yana (ikisi de kısa alan) */
+  .form-grid > div.space-y-2 > * + *{ margin-top:4px !important; }
+  .form-grid label{ font-size:.74rem !important; }
+  .form-grid input, .form-grid select{ padding-top:0 !important; padding-bottom:0 !important; }
+
+  /* ---------- Durum kutucukları: yan yana, tek satır ---------- */
+  .form-flags{
+    grid-template-columns:1fr 1fr !important;
+    gap:8px !important;
+    padding-top:10px !important;
+  }
+  .form-flags > label{
+    padding:9px 9px !important;
+    gap:7px !important;
+    min-height:46px;
+  }
+  .form-flags > label input[type="checkbox"]{ width:20px; height:20px; }
+  .form-flags p.font-bold{ font-size:.71rem !important; line-height:1.25; }
+  .form-flags p.text-xs{ display:none; }     /* alt açıklama satırı gereksiz */
+}
+
+@media (max-width: 340px){
+  .bulk-actions > button{ font-size:.72rem !important; }
+  .bulk-actions > button svg{ display:none; }
+  .form-flags p.font-bold{ font-size:.71rem !important; }
+}
+
+/* -------------------------------------------------------------------------
+   E. KAYIT EKRANI — TEK EKRANA SIĞDIRMA (ikinci tur)
+   İlk turda ekran 1014px'ten 739px'e inmişti ama alt gezinme çubuğu ve
+   yapışkan "Kayıt Oluştur" şeridi hesaba katılınca durum kutucukları hâlâ
+   düğmenin altında kalıyordu. Aşağıdaki ölçüler formu 44px'lik dokunma
+   hedefinden ödün vermeden bir ekrana indirir.
+   ------------------------------------------------------------------------- */
+@media (max-width: 767px){
+  /* Toplu yükleme şeridi */
+  .bulk-card{ padding:8px 10px !important; margin-bottom:8px !important; gap:5px !important; }
+  .bulk-card h3{ font-size:.76rem !important; }
+  .bulk-actions > button{ min-height:38px !important; font-size:.75rem !important; }
+
+  /* Form başlığı */
+  .form-card-head{ padding:9px 12px !important; }
+  .form-card-head h2{ font-size:.95rem !important; }
+  .form-card form{ padding:10px 12px !important; }
+  .form-card form.space-y-4 > * + *{ margin-top:8px !important; }
+
+  /* Alan satırları: etiket ince, kutu 42px (dokunma için hâlâ yeterli) */
+  .form-grid{ gap:7px !important; }
+  .form-grid > div.space-y-2 > * + *{ margin-top:2px !important; }
+  .form-grid label{ font-size:.7rem !important; line-height:1.2; }
+  .form-grid input:not([type="checkbox"]),
+  .form-grid select{ min-height:42px !important; }
+
+  /* Durum kutucukları */
+  .form-flags{ padding-top:8px !important; gap:7px !important; }
+  .form-flags > label{ min-height:40px; padding:7px 9px !important; }
+  .form-flags > label input[type="checkbox"]{ width:18px; height:18px; }
+
+  /* Yapışkan kaydet şeridi: gereğinden fazla boşluk bırakıyordu */
+  .form-card .form-actions{ padding-top:6px !important; margin-top:6px !important; }
+  .form-card .form-actions > button{ min-height:46px !important; font-size:.9rem !important; }
+}
+
+/* -------------------------------------------------------------------------
+   F. İLETİLER — BÖLÜM DÜĞMELERİ VE ARAÇ ÇUBUKLARI
+   "Gelen İletiler" ile "Duyurular" alt alta iki büyük kart hâlindeydi;
+   yan yana alındı. Araç çubuklarındaki düğmeler ise hepsi aynı boydaydı,
+   bu yüzden hangisinin ana işlem olduğu belli olmuyordu: artık ana işlem
+   tam genişlikte ve üstte, yardımcı işlemler altında ikili ve küçük.
+   ------------------------------------------------------------------------- */
+@media (max-width: 767px){
+
+  /* ---------- Bölüm düğmeleri: yan yana ---------- */
+  .msg-sections{ grid-template-columns:1fr 1fr !important; gap:8px !important; }
+  .msg-section-btn{
+    min-height:50px !important; padding:9px 10px !important;
+    gap:8px !important; border-radius:12px;
+  }
+  .msg-section-ico{ font-size:18px; }
+  .msg-section-text span{ display:none; }   /* açıklama satırı yer kaplıyordu */
+  .msg-section-text b{ font-size:.79rem !important; }
+
+  /* ---------- Başlık kartı ---------- */
+  .messages-view .msg-panel{ padding:11px 12px !important; }
+  .messages-view .msg-panel > div:first-child{ gap:6px !important; padding-bottom:9px !important; }
+  .messages-view .msg-panel h2{ font-size:.95rem !important; }
+  .messages-view .msg-live{ font-size:.68rem; margin-top:2px; line-height:1.35; }
+
+  /* ---------- Araç çubuğu: ana işlem üstte, tam genişlikte ---------- */
+  .messages-view .msg-toolbar{
+    display:grid !important;
+    grid-template-columns:1fr 1fr;
+    gap:7px !important;
+    width:100%;
+    flex-wrap:nowrap;
+  }
+  .messages-view .msg-toolbar > button{
+    width:100%; min-height:36px !important;
+    padding:0 8px !important; font-size:.74rem !important;
+    display:inline-flex; align-items:center; justify-content:center;
+    white-space:nowrap !important; border-radius:10px !important;
+  }
+  /* İletiler: "Yeni Mesaj" ana işlemdir — iki sütunu kaplar ve öne geçer */
+  .msg-toolbar-inbox > button:nth-child(3){
+    grid-column:1 / -1; order:-1;
+    min-height:44px !important; font-size:.86rem !important;
+    box-shadow:0 3px 10px rgba(31,58,46,.22) !important;
+  }
+  /* Duyurular: "Yeni Duyuru" ana işlemdir, "Yenile" yanında küçük kalır */
+  .msg-toolbar-duy > button:nth-child(2){
+    min-height:40px !important; font-size:.8rem !important;
+  }
+
+  /* ---------- Süzgeç düğmeleri ---------- */
+  .messages-view .msg-filters{
+    display:grid !important; grid-template-columns:1fr 1fr;
+    gap:7px !important; padding-top:9px !important;
+  }
+  .messages-view .msg-filters > button{
+    width:100%; min-height:36px !important; font-size:.75rem !important;
+    border-radius:10px !important;
+  }
+
+  /* Boş durum kutusu da gereğinden büyüktü */
+  .messages-view .p-8{ padding:16px 14px !important; }
+  .messages-view .p-8 .text-3xl{ font-size:1.5rem !important; margin-bottom:4px !important; }
+}
+
+/* Kayıt ekranı — son ayar: dar telefonlarda da tek ekran.
+   Ölçümle çıkan iki fazlalık: (1) TC satırındaki "Yabancı Uyruklu" onay
+   kutusu, genel "onay kutulu satır 44px olsun" kuralı yüzünden etiket
+   satırını 44px'e çıkarıyordu; (2) 360px'te düğme yazıları iki satıra
+   iniyordu. */
+@media (max-width: 767px){
+  .form-grid label:has(> input[type="checkbox"]){ min-height:0; }
+  .form-grid label > input[type="checkbox"]{ width:18px; height:18px; }
+  .form-card .form-actions > button{ min-height:44px !important; }
+}
+@media (max-width: 380px){
+  .bulk-actions > button{ font-size:.71rem !important; padding:0 4px !important; }
+  .bulk-actions > button svg{ width:13px; height:13px; }
+}
+
+
+/* =========================================================================
+   F. ORTAK PANEL KABUĞU (resim yükleme vb.) + RESİM EDİTÖRÜ
+   ========================================================================= */
+.ms-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 22px;
+  background:var(--board);color:#fff;flex:none;}
+.ms-head h3{font-size:1.2rem;font-weight:700;line-height:1.2;}
+.ms-head p{margin-top:3px;font-size:.78rem;color:rgba(255,255,255,.65);}
+.ms-close{width:40px;height:40px;flex:none;border:none;border-radius:50%;cursor:pointer;color:#fff;
+  background:rgba(255,255,255,.12);display:flex;align-items:center;justify-content:center;transition:background .15s;}
+.ms-close:hover{background:rgba(255,255,255,.22);}
+.ms-body{padding:20px 22px;}
+.ms-foot{display:flex;justify-content:flex-end;align-items:center;gap:10px;padding:12px 22px;
+  background:var(--paper);border-top:1px solid var(--border);flex:none;}
+.ms-btn{border:none;border-radius:12px;font-weight:800;font-size:.92rem;cursor:pointer;min-height:46px;padding:0 22px;transition:filter .15s,opacity .15s;}
+.ms-primary{background:var(--board);color:#fff;}
+.ms-primary:disabled{opacity:.4;cursor:not-allowed;}
+.ms-secondary{background:transparent;color:var(--ink);border:1px solid var(--border);}
+.ms-btn:disabled{cursor:not-allowed;}
+.pe-picker{padding:0;}
+
+/* Resim editörü */
+.pe{display:flex;flex-direction:column;align-items:center;gap:14px;max-width:360px;margin:0 auto;}
+.pe-back{align-self:flex-start;background:none;border:none;color:var(--board);font-weight:700;font-size:.85rem;cursor:pointer;padding:4px 0;}
+.pe-who{text-align:center;}
+.pe-name{font-size:1.25rem;font-weight:700;color:var(--ink);line-height:1.25;}
+.pe-meta{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:7px;}
+.pe-chip{padding:3px 11px;border-radius:99px;background:var(--paper);border:1px solid var(--border);
+  font-size:.76rem;font-weight:700;color:var(--ink-soft);}
+.pe-frame{position:relative;width:min(220px,58vw);aspect-ratio:3/4;border-radius:18px;overflow:hidden;padding:0;cursor:pointer;
+  background:var(--paper);border:2px dashed var(--border);display:flex;align-items:center;justify-content:center;
+  transition:border-color .15s,box-shadow .15s;}
+.pe-frame:hover{border-color:var(--pencil);}
+.pe-frame.has{border:2px solid var(--border);box-shadow:0 6px 18px rgba(28,43,51,.14);}
+.pe-frame img{width:100%;height:100%;object-fit:cover;display:block;}
+.pe-empty{display:flex;flex-direction:column;align-items:center;gap:10px;padding:14px;text-align:center;}
+.pe-ini{width:84px;height:84px;border-radius:50%;background:var(--gold-soft);color:var(--ink-soft);
+  display:flex;align-items:center;justify-content:center;font-size:1.9rem;font-weight:800;}
+.pe-hint{font-size:.8rem;font-weight:700;color:var(--ink-soft);}
+.pe-tag{position:absolute;left:8px;top:8px;padding:3px 10px;border-radius:99px;font-size:.68rem;font-weight:800;
+  background:rgba(28,43,51,.72);color:#fff;backdrop-filter:blur(4px);}
+.pe-tag.new{background:var(--ok);}
+.pe-file{max-width:100%;font-size:.74rem;font-weight:600;color:var(--ink-soft);text-align:center;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.pe-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%;}
+.pe-act{display:flex;align-items:center;justify-content:center;gap:7px;min-height:48px;padding:0 8px;border-radius:12px;
+  border:1px solid var(--border);background:var(--card);color:var(--ink);font-weight:800;font-size:.82rem;cursor:pointer;transition:background .15s;}
+.pe-act:hover{background:var(--gold-soft);}
+.pe-act:disabled{opacity:.5;cursor:not-allowed;}
+.pe-act svg{flex:none;}
+.pe-framewrap{position:relative;}
+.pe-del{position:absolute;right:8px;bottom:8px;display:flex;align-items:center;gap:5px;min-height:36px;padding:0 12px;
+  border:none;border-radius:99px;background:var(--pencil);color:#fff;font-weight:800;font-size:.76rem;cursor:pointer;
+  box-shadow:0 2px 8px rgba(0,0,0,.3);}
+.pe-del svg{width:15px;height:15px;}
+.pe-note{font-size:.7rem;color:var(--ink-soft);text-align:center;}
+
+/* Üst sağdaki "Resim Yükle" menüsü + etiket kısaltmaları */
+.lbl-short{display:none;}
+.filter-badge{position:static;}
+
+@media (max-width: 767px){
+  .ms-head{padding:12px 14px;}
+  .ms-head h3{font-size:1.05rem;}
+  .ms-body{padding:16px 14px;}
+  .ms-foot{padding:12px 14px;gap:8px;}               /* alt boşluğu .modal-sheet zaten veriyor */
+  .ms-foot > .ms-btn{flex:1 1 0;min-height:50px;}
+  .ms-foot > .ms-secondary{flex:0 0 34%;}
+  .modal-sheet-compact{height:auto;max-height:92dvh !important;}
+  .modal-sheet-compact::before{background:rgba(255,255,255,.35);}
+  .pe{gap:10px;}
+  .pe-frame{width:auto;height:min(36dvh,270px);}
+  .pe-note{display:none;}
+  .pe-name{font-size:1.1rem;}
+  .ms-body{padding:12px 14px;}
+
+  /* ---- Öğrenci listesi araç çubuğu: 4 eşit sütun, ikon üstte yazı altta ---- */
+  .list-toolbar .toolbar-wrap{display:grid !important;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px !important;}
+  .list-toolbar .toolbar-wrap > button,
+  .list-toolbar .toolbar-wrap > .photo-menu > button{
+    position:relative;width:100%;height:100%;min-height:54px;
+    flex-direction:column !important;gap:3px !important;
+    padding:6px 2px !important;font-size:.68rem !important;line-height:1.1;
+    white-space:nowrap;overflow:hidden;
+  }
+  .list-toolbar .toolbar-wrap > .photo-menu{min-width:0;}
+  .list-toolbar .toolbar-wrap svg{display:block !important;width:18px !important;height:18px !important;flex:none;}
+  .list-toolbar .lbl-full{display:none;}
+  .list-toolbar .lbl-short{display:inline;}
+  .list-toolbar .filter-badge{position:absolute;top:3px;right:5px;margin:0 !important;
+    min-width:16px;padding:2px 4px !important;text-align:center;background:rgba(255,255,255,.3) !important;}
+
+  /* Resim Yükle menüsü: ekrana sığan, alttan çıkan panel */
+  .photo-menu-pop{position:fixed !important;left:12px !important;right:12px !important;width:auto !important;top:auto !important;
+    bottom:calc(var(--bottomnav-h) + var(--safe-b) + 10px) !important;z-index:60 !important;}
+  .photo-menu-pop button{min-height:56px;}
+}
+
+/* Masaüstünde pencere genişliği: tailwind.css'te max-w-2xl yok, bu yüzden pencere tüm ekranı kaplıyordu */
+@media (min-width: 768px){
+  .modal-sheet.ms-sm{width:440px;max-width:calc(100vw - 32px);}
+  .modal-sheet.ms-md{width:620px;max-width:calc(100vw - 32px);}
+  .modal-sheet.ms-md .ms-body{max-height:calc(100vh - 220px);}
+}
+
+
+/* =========================================================================
+   G. RESİM DURUMU İSTATİSTİĞİ (öğrenci listesi + istatistikler)
+   ========================================================================= */
+.photo-bar-wrap{display:flex;align-items:center;gap:8px;margin-top:8px;}
+.photo-bar{flex:1;height:7px;border-radius:99px;background:var(--border);overflow:hidden;}
+.photo-bar > i{display:block;height:100%;border-radius:99px;background:var(--ok);transition:width .3s;}
+.photo-bar-pct{font-size:.72rem;font-weight:800;color:var(--ink-soft);}
+.photo-stat > .photo-bar-wrap{margin-top:10px;}
+
+/* Masaüstü: 5 kart yan yana */
+@media (min-width: 768px){
+  .list-stats{grid-template-columns:repeat(5,minmax(0,1fr)) !important;}
+}
+@media (min-width: 1024px){
+  .dashboard-view .stat-grid{grid-template-columns:repeat(5,minmax(0,1fr)) !important;}
+}
+@media (min-width: 768px) and (max-width: 1023px){
+  .dashboard-view .stat-grid > .photo-stat{grid-column:1 / -1;}
+}
+/* Mobil: 4 kart 2×2, resim kartı tam genişlikte alt satırda */
+@media (max-width: 767px){
+  .list-stats > .photo-stat,
+  .stat-grid > .photo-stat{grid-column:1 / -1;}
+  .list-stats > .photo-stat .text-base{font-size:.9rem !important;}
+  .stat-grid > .photo-stat .space-y-2{display:grid;grid-template-columns:1fr 1fr;gap:6px;}
+  .stat-grid > .photo-stat .space-y-2 > * + *{margin-top:0 !important;}
+}
+
+.photo-stat-btn{cursor:pointer;transition:border-color .15s,background .15s;-webkit-tap-highlight-color:transparent;}
+.photo-stat-btn:hover{border-color:var(--ok);}
+.photo-stat-row{gap:8px !important;}
+.photo-stat-row .photo-stat-btn{flex:1;padding:4px 8px;border-radius:8px;border:1px solid var(--border);background:var(--paper);text-align:center;}
+
+.stat-sub-btn{cursor:pointer;padding:2px 9px;border:1px solid var(--border);border-radius:8px;background:var(--paper);
+  transition:border-color .15s;-webkit-tap-highlight-color:transparent;}
+.stat-sub-btn:hover{border-color:var(--ok);}
+
+/* Öğrenci listesi > Toplam Öğrenci kartı: cinsiyet / uyruk kutuları */
+.total-subs{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px;}
+.total-subs .stat-sub-btn{padding:3px 6px;font-size:.74rem;font-weight:700;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+@media (max-width:767px){
+  .total-subs{gap:4px;margin-top:6px;}
+  .total-subs .stat-sub-btn{font-size:.64rem;padding:3px 2px;}
+}
+
+/* ---------------- Sürekli devamsız (SD) ---------------- */
+.sd-badge{display:inline-flex;align-items:center;justify-content:center;padding:2px 7px;border-radius:6px;
+  background:#B42318;color:#fff;font-size:10px;font-weight:800;letter-spacing:.04em;line-height:1.5;cursor:default;white-space:nowrap}
+.sd-badge[role="button"]{cursor:pointer}
+.sd-row td{background:repeating-linear-gradient(135deg,rgba(180,35,24,.035) 0 8px,transparent 8px 16px)}
+.sd-row .sd-name{opacity:.7}
+.sd-note{font-size:11px;font-weight:700;color:#B42318;margin-top:2px;white-space:nowrap}
+.sd-btn{padding:6px 8px;border-radius:8px;font-size:11px;font-weight:800;color:var(--ink-soft);border:1px solid var(--border);background:transparent;transition:all .15s}
+.sd-btn:hover{color:#B42318;border-color:#B42318;background:rgba(180,35,24,.06)}
+.sd-btn.on{color:#fff;background:#B42318;border-color:#B42318}
+/* SD penceresinde kullanılan, derlenmiş tailwind.css'te bulunmayan yardımcılar */
+.resize-none{resize:none}
+.max-h-32{max-height:8rem}
+.space-y-1>:not([hidden])~:not([hidden]){margin-top:.25rem}
+
+/* ---- SD: mobil kart görünümü düzeltmeleri ----
+   Eylem alanına üçüncü düğme (SD) eklendi; sağ boşluk ona göre açılır,
+   ad hücresindeki SD notu taşmaz, zemin hücre hücre değil satırın tamamına uygulanır. */
+@media (max-width: 767px){
+  table.tbl-cards tbody tr{ padding-right:148px; }
+  table.tbl-cards tbody td[data-label="İşlemler"]{ max-width:134px; min-width:0; }
+  table.tbl-cards tbody td[data-label="İşlemler"] > div{ gap:2px; }
+  table.tbl-cards tbody td[data-label="İşlemler"] button{ min-width:40px; padding:0 4px; }
+  table.tbl-cards tbody td[data-label="İşlemler"] .sd-btn{ min-width:40px; min-height:38px; font-size:.7rem !important; border-radius:10px; }
+  table.tbl-cards tbody td[data-label="İşlemler"] .sd-btn.on{ color:#fff !important; }
+
+  /* Ad hücresi: avatar + metin taşmadan daralsın */
+  table.tbl-cards tbody td[data-label="Ad Soyad"] > div:first-child{ min-width:0; max-width:100%; }
+  table.tbl-cards tbody td[data-label="Ad Soyad"] > div:first-child > div{ min-width:0; overflow:hidden; }
+  table.tbl-cards tbody td[data-label="Ad Soyad"] .sd-note{
+    display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+    font-size:.68rem !important; font-weight:700 !important; color:#B42318 !important;
+  }
+
+  /* Durum sütunundaki SD rozeti mobilde tekrar olmasın (sağdaki kırmızı SD düğmesi yeterli) */
+  table.tbl-cards tbody td[data-label="Durum"] .sd-badge{ display:none !important; }
+
+  /* Zemin: hücrelere değil satıra */
+  table.tbl-cards tbody tr.sd-row td{ background:transparent !important; }
+  table.tbl-cards tbody tr.sd-row{
+    background:repeating-linear-gradient(135deg,rgba(180,35,24,.045) 0 8px,transparent 8px 16px), var(--card);
+    box-shadow:inset 3px 0 0 #B42318;
+  }
+}
+
+/* ---- Mobil üst çubuk: logo + kurum adı + alt başlık, sola yaslı ---- */
+.app-topbar{ justify-content:flex-start !important; }
+.topbar-brand{ flex:1; min-width:0; display:flex; align-items:center; gap:10px; text-align:left; }
+.topbar-logo{ width:40px; height:40px; object-fit:contain; flex:none; }
+.topbar-logo-emoji{ display:flex; align-items:center; justify-content:center; font-size:1.4rem; }
+.topbar-text{ min-width:0; display:flex; flex-direction:column; justify-content:center; }
+.topbar-title{ margin:0; font-size:.92rem; font-weight:800; line-height:1.2; color:#fff;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.topbar-sub{ margin:1px 0 0; font-size:.62rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase;
+  color:rgba(255,255,255,.62); line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.topbar-sub2{ margin:0; font-size:.58rem; font-weight:600; color:rgba(255,255,255,.45); line-height:1.2;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+@media (max-width: 767px){
+  .app-topbar img.topbar-logo{ width:38px !important; height:38px !important; }
+  .app-topbar h1.topbar-title{ font-size:.9rem !important; }
+}
+@media (max-width: 380px){
+  .app-topbar h1.topbar-title{ font-size:.84rem !important; }
+  .topbar-sub{ font-size:.58rem; }
+}
+
+/* ---- Telefon kutusu: "05" sabit, kalan haneler sönük şablon ----
+   Şablon (span) kutunun ARKASINDA durur; yazılan kısım şablonda görünmez
+   (<i>), kalan "xx xxx…" sönük kalır. Kutunun zemini saydamdır. */
+.tel-grup{ position:relative; background:#fff; border-radius:.75rem; }
+.tel-grup input{ position:relative; z-index:1; background:transparent !important;
+  font-weight:600; letter-spacing:.03em; }
+.tel-ghost{ position:absolute; left:13px; top:0; bottom:0; display:flex; align-items:center;
+  font-size:.875rem; font-weight:600; letter-spacing:.03em; color:#C9C1B0; white-space:pre;
+  pointer-events:none; font-family:inherit; }
+.tel-ghost i{ font-style:normal; visibility:hidden; }
+@media (max-width: 767px){
+  .tel-grup{ border-radius:var(--r); }
+  .tel-ghost{ font-size:16px; }
+}

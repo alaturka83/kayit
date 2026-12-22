@@ -1,0 +1,36 @@
+{
+  "id": "/index.html",
+  "name": "İlkokul Kayıt Sistemi — Yönetim",
+  "short_name": "Kayıt Sistemi",
+  "description": "Kayıt, sınıf dağılımı, istatistik, duyuru ve öğretmen iletileri için yönetici paneli.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FAF7F0",
+  "theme_color": "#1F3A2E",
+  "lang": "tr",
+  "dir": "ltr",
+  "categories": ["education", "productivity"],
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "display_override": ["standalone"]
+}

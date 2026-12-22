@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta name="robots" content="noindex, nofollow">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+
+<!-- MOBİL GÖRÜNÜM
+     viewport-fit=cover  : çentikli iPhone'larda üst yeşil çubuk sistem
+                           çubuğunun altına kadar uzanır (styles.css içindeki
+                           env(safe-area-inset-*) payları bununla çalışır).
+     theme-color         : Android Chrome'da tarayıcı çubuğunu koyu yeşil yapar.
+     apple-* etiketleri  : iPhone'da "Ana Ekrana Ekle" yapıldığında doğru
+                           simge, başlık ve durum çubuğu kullanılır. -->
+<meta name="theme-color" content="#1F3A2E">
+<meta name="color-scheme" content="light">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Kayıt Sistemi">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png">
+
+<!-- ANA EKRANA KURULUM (PWA)
+     Bu künye olmadan yönetici paneli telefona "uygulama" olarak
+     kurulamıyordu: Chrome'un adres çubuğu ve sekme şeridi ekranın
+     üstünden yaklaşık 110 piksel yiyordu. Öğretmen panelinin künyesi
+     ayrıdır (manifest.json) — ikisi ana ekranda ayrı simge olur. -->
+<link rel="manifest" href="manifest-yonetici.json">
+
+<title>İlkokul Kayıt Sistemi</title>
+
+<!-- Harici kütüphaneler -->
+<script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.min.js"></script>
+<!-- pdf.js — e-Okul PDF sınıf listelerini okumak için -->
+<script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/legacy/build/pdf.min.js"></script>
+<!-- JSZip — öğrenci resimlerini toplu ZIP olarak indirmek için -->
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<!-- Supabase (bulut veritabanı + kimlik doğrulama) -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lora:wght@500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+<!-- Uygulama stili -->
+<!-- Tailwind, artık tarayıcıda derlenmiyor: önceden derlenmiş hazır CSS.
+     styles.css'ten ÖNCE yüklenir ki kendi değişkenleriniz/özel sınıflarınız üstte kalsın. -->
+<link rel="stylesheet" href="css/tailwind.css?v=25">
+<link rel="stylesheet" href="css/styles.css?v=30">
+</head>
+<body>
+<div id="root"></div>
+
+<!-- =========================================================================
+     UYGULAMA MODÜLLERİ
+     JSX önceden düz JavaScript'e derlendiği için (React.createElement) tarayıcıda
+     ayrıca bir Babel/derleme adımına gerek yoktur; dosyalar sıradan <script>
+     etiketleri olarak, bağımlılık sırasına göre yüklenir ve aynı global kapsamı
+     paylaşır.
+
+     BULUT SÜRÜMÜ NOTU: Veriler artık Supabase'te tutulur. Bağlantı bilgileri
+     "js/config.js" içindedir. Supabase Auth oturum yönetimi için bu sürüm bir
+     web sunucusu üzerinden (Vercel veya "npx serve") açılmalıdır; file:// ile
+     doğrudan açmak kimlik doğrulamada sorun çıkarabilir.
+
+     SÜRÜM NOTU: Aşağıdaki "?v=25" işaretleri tarayıcı önbelleğini kırmak
+     içindir. css/ veya js/ altındaki bir dosyayı güncellediğinizde bu sayıyı
+     BÜTÜN satırlarda birden artırın (v=16 -> v=17), yoksa kullanıcıların
+     tarayıcısında eski dosya asılı kalır.
+     ========================================================================= -->
+<script src="js/00-react-globals.js?v=32"></script>
+<script src="js/config.js?v=32"></script>
+<script src="js/storage.js?v=32"></script>
+<script src="js/helpers.js?v=32"></script>
+<script src="js/icons.js?v=32"></script>
+<script src="js/components-common.js?v=32"></script>
+<script src="js/view-login.js?v=32"></script>
+<script src="js/view-add.js?v=32"></script>
+<script src="js/view-dashboard.js?v=32"></script>
+<script src="js/view-photos.js?v=32"></script>
+<script src="js/photo-sheet.js?v=32"></script>
+<script src="js/view-list.js?v=32"></script>
+<script src="js/view-classes.js?v=33"></script>
+<script src="js/view-deferred.js?v=32"></script>
+<script src="js/view-transferred.js?v=32"></script>
+<script src="js/view-settings.js?v=32"></script>
+<script src="js/view-announcements.js?v=32"></script>
+<script src="js/view-messages.js?v=32"></script>
+<script src="js/app.js?v=32"></script>
+<script src="js/main.js?v=32"></script>
+
+<!-- =========================================================================
+     ANA EKRANA / MASAÜSTÜNE EKLE — kurulum şeridi + elle kurulum kılavuzu
+     • Service worker (sw.js) öğretmen paneliyle ORTAKTIR; tek kapsamda tek
+       service worker çalışabildiği için iki panel aynı dosyayı kaydeder.
+     • Chrome/Edge (Android + Windows/Mac masaüstü) "beforeinstallprompt"
+       olayını destekler: bu durumda alt tarafta ince bir şerit belirir ve
+       "Ekle" ile tarayıcının kendi kurulum penceresi açılır. Kapatılırsa
+       14 gün boyunca tekrar çıkmaz (kalıcı olarak gizlenmez).
+     • iOS Safari / masaüstü Safari / Firefox gibi bu olayı HİÇ desteklemeyen
+       tarayıcılarda otomatik şerit çıkmaz; bunun yerine Ayarlar sayfasındaki
+       "Ana Ekrana / Masaüstüne Ekle" düğmesi veya bu şeridin "Ekle" tuşu,
+       platforma göre adım adım elle kurulum talimatları gösterir.
+     • window.KayitKurulumu.ac() dışarıdan (Ayarlar view'ı gibi React
+       tarafından) da çağrılabilir — tek noktadan yönetilen aynı sistemdir.
+     • https dışında (ör. file:// ile açıldığında) hiçbir şey yapmaz.
+     ========================================================================= -->
+<script>
+(function () {
+  var SNOOZE_KEY = 'yonetici_kurulum_ertele_v2';
+  var SNOOZE_GUN = 14;
+  var olay = null, serit = null;
+
+  /* --- 1. Service worker --- */
+  if ('serviceWorker' in navigator &&
+      (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('sw.js').catch(function () {});
+    });
+  }
+
+  /* --- 2. Yardımcılar --- */
+  function kuruluMu() {
+    try {
+      return window.matchMedia('(display-mode: standalone)').matches ||
+             window.navigator.standalone === true;
+    } catch (e) { return false; }
+  }
+  function erteliMi() {
+    try {
+      var t = parseInt(localStorage.getItem(SNOOZE_KEY) || '0', 10);
+      return t ? (Date.now() - t) < SNOOZE_GUN * 86400000 : false;
+    } catch (e) { return false; }
+  }
+  function platform() {
+    var ua = navigator.userAgent || '';
+    var iOS = /iPad|iPhone|iPod/.test(ua) ||
+      (ua.indexOf('Macintosh') > -1 && navigator.maxTouchPoints > 1); /* iPadOS masaüstü gibi görünür */
+    if (iOS) return 'ios';
+    if (/Android/.test(ua)) return 'android';
+    if (/Macintosh/.test(ua)) return 'mac';
+    if (/Firefox/.test(ua)) return 'firefox';
+    return 'windows';
+  }
+
+  /* --- 3. Alt şerit --- */
+  function kapatSerit() {
+    if (serit) { serit.remove(); serit = null; }
+  }
+
+  function goster() {
+    if (serit || kuruluMu() || erteliMi()) return;
+    serit = document.createElement('div');
+    serit.setAttribute('role', 'dialog');
+    serit.setAttribute('aria-label', 'Uygulamayı ana ekrana veya masaüstüne ekle');
+    serit.style.cssText =
+      'position:fixed;left:10px;right:10px;z-index:9998;max-width:420px;margin:0 auto;' +
+      'bottom:calc(10px + env(safe-area-inset-bottom,0px));' +
+      'display:flex;align-items:center;gap:10px;' +
+      'padding:11px 12px;border-radius:14px;' +
+      'background:#1F3A2E;color:#fff;' +
+      'font-family:Inter,system-ui,sans-serif;font-size:13px;font-weight:600;' +
+      'box-shadow:0 8px 26px rgba(28,43,51,.35);';
+    serit.innerHTML =
+      '<img src="icon-192.png" alt="" style="width:34px;height:34px;border-radius:9px;flex:none;">' +
+      '<span style="flex:1;line-height:1.35;">Kayıt Sistemi\'ni ana ekranınıza veya masaüstünüze ekleyin — adres çubuğu olmadan, tıpkı ayrı bir uygulama gibi açılır.</span>' +
+      '<button type="button" data-ek style="flex:none;min-height:40px;padding:0 14px;border:0;border-radius:11px;background:#C1442D;color:#fff;font:inherit;font-weight:800;">Ekle</button>' +
+      '<button type="button" data-kapat aria-label="Şimdi değil" style="flex:none;width:34px;height:40px;border:0;border-radius:11px;background:transparent;color:rgba(255,255,255,.6);font:inherit;font-size:18px;">×</button>';
+
+    serit.querySelector('[data-ek]').onclick = function () {
+      kapatSerit();
+      kurulumuBaslat();
+    };
+    serit.querySelector('[data-kapat]').onclick = function () {
+      try { localStorage.setItem(SNOOZE_KEY, String(Date.now())); } catch (e) {}
+      kapatSerit();
+    };
+    document.body.appendChild(serit);
+  }
+
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault();
+    olay = e;
+    if (kuruluMu()) return;
+    setTimeout(goster, 2500);
+  });
+
+  window.addEventListener('appinstalled', function () {
+    try { localStorage.removeItem(SNOOZE_KEY); } catch (e) {}
+    kapatSerit();
+    kapatModal();
+  });
+
+  /* --- 4. Elle kurulum kılavuzu (modal) --- Chrome/Edge dışında (iOS
+     Safari, masaüstü Safari, Firefox) beforeinstallprompt hiç ateşlenmez;
+     bu yüzden platforma göre adım adım talimat gösteren bir pencere var. */
+  var modal = null;
+
+  function modalOlustur() {
+    if (modal) return modal;
+    modal = document.createElement('div');
+    modal.className = 'modal-overlay fixed inset-0 z-[999] flex items-center justify-center bg-black/60 backdrop-blur-sm px-4 py-6';
+    modal.style.display = 'none';
+    modal.innerHTML =
+      '<div class="modal-sheet anim-in" style="background:var(--card,#fff);border-radius:18px;box-shadow:0 20px 60px rgba(0,0,0,.35);width:100%;max-width:420px;max-height:90vh;overflow:auto;">' +
+        '<div style="display:flex;align-items:center;gap:10px;padding:16px 18px;border-bottom:1px solid var(--border,#E4DCC8);">' +
+          '<div style="width:38px;height:38px;border-radius:10px;background:#1F3A2E;color:#fff;display:flex;align-items:center;justify-content:center;font-size:18px;flex:none;">📲</div>' +
+          '<h3 style="margin:0;font-size:1rem;font-weight:800;color:var(--ink,#1C2B33);flex:1;">Ana Ekrana / Masaüstüne Ekle</h3>' +
+          '<button type="button" data-modal-kapat aria-label="Kapat" style="border:0;background:transparent;font-size:20px;line-height:1;color:var(--ink-soft,#5B6B70);cursor:pointer;">✕</button>' +
+        '</div>' +
+        '<div style="padding:16px 18px;">' +
+          '<ol data-adimlar style="margin:0 0 12px;padding-left:20px;color:var(--ink,#1C2B33);font-size:.86rem;line-height:1.7;"></ol>' +
+          '<div data-not style="font-size:.74rem;color:var(--ink-soft,#5B6B70);line-height:1.55;"></div>' +
+        '</div>' +
+      '</div>';
+    modal.addEventListener('click', function (e) { if (e.target === modal) kapatModal(); });
+    modal.querySelector('[data-modal-kapat]').onclick = kapatModal;
+    document.body.appendChild(modal);
+    return modal;
+  }
+
+  function kapatModal() {
+    if (modal) modal.style.display = 'none';
+  }
+
+  function adimGoster() {
+    var m = modalOlustur();
+    var p = platform();
+    var adimlar, not;
+
+    if (p === 'ios') {
+      adimlar =
+        '<li>Ekranın altındaki <b>Paylaş</b> düğmesine dokunun (kare içinden çıkan ok).</li>' +
+        '<li>Açılan listeden <b>Ana Ekrana Ekle</b> seçeneğine dokunun.</li>' +
+        '<li>Sağ üstteki <b>Ekle</b> düğmesine basın — simge ana ekranınıza gelir.</li>';
+      not = 'Safari dışındaki (Chrome, vb.) iOS tarayıcılarında da bu adım aynı Paylaş menüsünden yapılır.';
+    } else if (p === 'android') {
+      adimlar =
+        '<li>Tarayıcının sağ üstündeki <b>⋮</b> menüsünü açın.</li>' +
+        '<li><b>Ana ekrana ekle</b> veya <b>Uygulamayı yükle</b> seçeneğine dokunun.</li>' +
+        '<li><b>Ekle / Yükle</b> deyin — simge ana ekranınıza gelir.</li>';
+      not = 'Menüde bu seçenek görünmüyorsa tarayıcınızı güncelleyin; Chrome ve Edge desteklenir.';
+    } else if (p === 'mac') {
+      adimlar =
+        '<li><b>Safari</b> kullanıyorsanız: üst menüden <b>Dosya → Dock\'a Ekle</b> (macOS Sonoma ve üzeri).</li>' +
+        '<li><b>Chrome / Edge</b> kullanıyorsanız: adres çubuğunun sağındaki kurulum simgesine (⊕ veya bilgisayar ikonu) tıklayın, ardından <b>Yükle</b> deyin.</li>' +
+        '<li>Kurulan uygulama artık Dock\'tan veya Launchpad\'den, tarayıcı açmadan doğrudan başlatılabilir.</li>';
+      not = 'Safari sürümü Dock\'a Ekle\'yi desteklemiyorsa Chrome veya Edge ile kurulum yapmanızı öneririz.';
+    } else if (p === 'firefox') {
+      adimlar =
+        '<li>Firefox masaüstü sürümü uygulama kurulumunu (PWA) desteklemez.</li>' +
+        '<li>Bunun yerine bu sayfayı <b>yer imlerine / araç çubuğuna</b> ekleyebilir ya da aynı bilgisayarda Chrome veya Edge ile açıp oradan kurabilirsiniz.</li>' +
+        '<li>Chrome/Edge\'de: adres çubuğunun sağındaki kurulum simgesine tıklayıp <b>Yükle</b> deyin.</li>';
+      not = 'Kurulduktan sonra uygulama, adres çubuğu olmadan ayrı bir pencerede ve masaüstü/görev çubuğu kısayoluyla açılır.';
+    } else {
+      adimlar =
+        '<li>Adres çubuğunun sağ tarafındaki kurulum simgesine (⊕ veya bilgisayar + ok ikonu) tıklayın.</li>' +
+        '<li>Görünmüyorsa tarayıcının sağ üstündeki <b>⋮</b> menüsünden <b>Uygulamayı yükle</b> / <b>Yükle</b> seçeneğini seçin.</li>' +
+        '<li><b>Yükle</b> deyin — kısayol masaüstünüze ve başlat menüsüne eklenir.</li>';
+      not = 'Kurulduktan sonra uygulama, masaüstü/başlat menüsü kısayoluyla, adres çubuğu olmadan doğrudan açılır.';
+    }
+
+    m.querySelector('[data-adimlar]').innerHTML = adimlar;
+    m.querySelector('[data-not]').textContent = kuruluMu()
+      ? 'Bu panel şu an zaten kısayoldan/kurulu haliyle açık görünüyor.'
+      : not;
+    m.style.display = 'flex';
+  }
+
+  /* --- 5. Tek giriş noktası: hem şeritten hem Ayarlar sayfasından çağrılır --- */
+  function kurulumuBaslat() {
+    if (olay) {
+      olay.prompt();
+      olay.userChoice.then(function () { olay = null; });
+      return;
+    }
+    adimGoster();
+  }
+
+  window.KayitKurulumu = {
+    ac: kurulumuBaslat,
+    kuruluMu: kuruluMu
+  };
+})();
+</script>
+</body>
+</html>
