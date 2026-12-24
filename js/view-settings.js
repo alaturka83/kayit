@@ -410,14 +410,12 @@ const SettingsView = ({
   };
 
   const handleCopyCodeMessage = (row) => {
-    let ogretmenUrl = '';
-    try {
-      ogretmenUrl = new URL('ogretmen.html', window.location.href).href;
-    } catch (e) {
-      ogretmenUrl = window.location.origin + '/ogretmen.html';
-    }
-    const msg = `Sınıf Listeniz: ${ogretmenUrl}\nŞube: ${row.class_name}\nSınıf Kodu: ${row.code}`;
-    
+    /* Mobil hatlar vercel.app'i, okul ağı github.io'yu açmayabiliyor; bu yüzden
+       mesaja iki adres de yazılır. İkisi aynı veritabanını kullanır. */
+    const msg = `Sınıf Listeniz (telefon / mobil internet): https://alaturka83.github.io/kayit/ogretmen.html\n` +
+      `Açılmazsa (okul interneti): https://birinci-sinif.vercel.app/ogretmen.html\n` +
+      `Şube: ${row.class_name}\nSınıf Kodu: ${row.code}`;
+
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(msg).then(() => {
         showToast(`${row.class_name} şubesi erişim mesajı kopyalandı!`, 'success');

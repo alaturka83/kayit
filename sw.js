@@ -18,7 +18,7 @@
    tazesi çekilir (Supabase istekleri farklı alan adında olduğu için
    bu dosyaya hiç uğramaz).
 ============================================================ */
-const ONBELLEK = 'okul-kayit-v39';
+const ONBELLEK = 'okul-kayit-v40';
 
 /* Kurulumda saklanan asgari kabuk. css/js dosyaları burada YOK:
    onlar adreslerinde "?v=12" gibi sürüm işareti taşıdığı için
@@ -35,10 +35,20 @@ const KABUK = [
 
 /* Bir dosya sunucuda yoksa KURULUMUN TAMAMI çökmesin diye
    tek tek eklenir (cache.addAll hepsini birden iptal ederdi). */
+/* Vercel "ogretmen.html" adresini "/ogretmen" adresine yönlendirir. Yönlendirilmiş
+   yanıt olduğu gibi saklanırsa tarayıcı onu sayfa olarak kabul etmez ve bağlantı
+   yokken ERR_FAILED verir; bu yüzden içeriği yeni bir yanıta kopyalanıp saklanır. */
+function kabukEkle(c, u) {
+  return fetch(u, { cache: 'reload' }).then(r => {
+    if (!r.ok) throw new Error('alınamadı: ' + u);
+    return r.blob().then(b => c.put(u, new Response(b, { status: 200, headers: { 'Content-Type': r.headers.get('Content-Type') || '' } })));
+  });
+}
+
 self.addEventListener('install', e => {
   e.waitUntil(
     caches.open(ONBELLEK)
-      .then(c => Promise.all(KABUK.map(u => c.add(u).catch(() => {}))))
+      .then(c => Promise.all(KABUK.map(u => kabukEkle(c, u).catch(() => {}))))
       .then(() => self.skipWaiting())
   );
 });
