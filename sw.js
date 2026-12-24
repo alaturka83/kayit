@@ -18,7 +18,7 @@
    tazesi çekilir (Supabase istekleri farklı alan adında olduğu için
    bu dosyaya hiç uğramaz).
 ============================================================ */
-const ONBELLEK = 'okul-kayit-v40';
+const ONBELLEK = 'okul-kayit-v41';
 
 /* Kurulumda saklanan asgari kabuk. css/js dosyaları burada YOK:
    onlar adreslerinde "?v=12" gibi sürüm işareti taşıdığı için

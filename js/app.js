@@ -94,6 +94,9 @@ function App() {
   const [deferred, setDeferred] = useState([]);
   const [transferred, setTransferred] = useState([]);
   const [unreadMessages, setUnreadMessages] = useState(0);
+  const [veriHazir, setVeriHazir] = useState(false);   // öğrenci listesi en az bir kez sağlam geldi mi
+  const [veriHatasi, setVeriHatasi] = useState(false); // son yükleme başarısız mı
+  const sonYukleme = useRef(0);
 
   const showToast = useCallback((message, type = 'info') => {
     setToast({ message, type });
@@ -109,6 +112,7 @@ function App() {
      Kurulum: supabase/supabase-logo-hash.sql
      --------------------------------------------------------------------- */
   const ayarlariUygula = useCallback(async settings => {
+    if (!settings) return;               // okunamadı: ekrandaki ayarlar kalsın
     setAppTitle(settings.appTitle || 'İlkokul Kayıt Sistemi');
     setSubtitle(settings.subtitle || '');
     setSubtitle2(settings.subtitle2 || '');
@@ -162,17 +166,29 @@ function App() {
     const hepsi = !Array.isArray(tablolar) || tablolar.length === 0;
     const ister = ad => hepsi || tablolar.includes(ad);
 
-    const [students, deferred, transferred, settings] = await Promise.all([
-      ister('students')    ? DB.loadStudents()    : Promise.resolve(null),
-      ister('deferred')    ? DB.loadDeferred()    : Promise.resolve(null),
-      ister('transferred') ? DB.loadTransferred() : Promise.resolve(null),
-      ister('settings')    ? DB.loadSettings()    : Promise.resolve(null)
-    ]);
-
-    if (students    !== null) setStudents(students);
-    if (deferred    !== null) setDeferred(deferred);
-    if (transferred !== null) setTransferred(transferred);
-    if (settings    !== null) await ayarlariUygula(settings);
+    /* Bağlantı hatasında ekrandaki liste SİLİNMEZ; üstte uyarı çıkar. */
+    try {
+      const [students, deferred, transferred, settings] = await Promise.all([
+        ister('students')    ? DB.loadStudents()    : Promise.resolve(null),
+        ister('deferred')    ? DB.loadDeferred()    : Promise.resolve(null),
+        ister('transferred') ? DB.loadTransferred() : Promise.resolve(null),
+        ister('settings')    ? DB.loadSettings()    : Promise.resolve(null)
+      ]);
+      if (students    !== null) setStudents(students);
+      if (deferred    !== null) setDeferred(deferred);
+      if (transferred !== null) setTransferred(transferred);
+      if (students && deferred && transferred) {
+        setVeriHazir(true);
+        setVeriHatasi(false);
+        sonYukleme.current = Date.now();
+      }
+      if (settings !== null) await ayarlariUygula(settings);
+      return true;
+    } catch (e) {
+      console.error('Veriler yüklenemedi', e);
+      setVeriHatasi(true);
+      return false;
+    }
   }, [ayarlariUygula]);
 
   /* NOT: Buradaki eski "FOUC önleme" bloğu kaldırıldı. Tailwind artık tarayıcıda
@@ -206,11 +222,7 @@ function App() {
         const session = await DB.getSession();
         if (session) {
           setIsAuthenticated(true);
-          const all = await DB.loadAll();
-          setStudents(all.students);
-          setDeferred(all.deferred);
-          setTransferred(all.transferred);
-          await ayarlariUygula(all.settings);
+          await loadData();
         } else {
           await ayarlariUygula(await DB.loadSettings());
         }
@@ -224,6 +236,22 @@ function App() {
     if (!isAuthenticated || !DB.isConfigured()) return;
     const channel = DB.subscribeChanges(tablolar => { loadData(tablolar); });
     return () => DB.unsubscribe(channel);
+  }, [isAuthenticated, loadData]);
+
+  /* Bilgisayar uykudan ya da internet kesintisinden dönünce canlı bağlantı aradaki
+     değişiklikleri kaçırır; ekran eski kalmasın diye liste yeniden alınır. */
+  useEffect(() => {
+    if (!isAuthenticated || !DB.isConfigured()) return;
+    const tazele = () => loadData(['students', 'deferred', 'transferred']);
+    const onWake = () => { if (!document.hidden && Date.now() - sonYukleme.current > 60000) tazele(); };
+    window.addEventListener('online', tazele);
+    window.addEventListener('focus', onWake);
+    document.addEventListener('visibilitychange', onWake);
+    return () => {
+      window.removeEventListener('online', tazele);
+      window.removeEventListener('focus', onWake);
+      document.removeEventListener('visibilitychange', onWake);
+    };
   }, [isAuthenticated, loadData]);
 
   // Okunmamış öğretmen iletisi sayısı: girişte bir kez, sonra 15 saniyede bir
@@ -347,6 +375,8 @@ function App() {
     setMobileNavOpen(false);
     await DB.signOut();
     setIsAuthenticated(false);
+    setVeriHazir(false);
+    setVeriHatasi(false);
     setStudents([]);
     setDeferred([]);
     setTransferred([]);
@@ -361,17 +391,20 @@ function App() {
         setStudents(prev => [...prev, ...data]);
         showToast('Toplu kayıt işlemi başarıyla tamamlandı!', 'success');
       } else {
-        await DB.upsertStudent(data);
-        setStudents(prev => prev.some(s => s.id === data.id)
-          ? prev.map(s => s.id === data.id ? data : s)
-          : [...prev, data]);
         const wasEditing = !!editingStudent;
+        let kayit = data;
+        if (wasEditing) kayit = await DB.updateStudent(editingStudent, data);
+        else await DB.upsertStudent(data);
+        setStudents(prev => prev.some(s => s.id === kayit.id)
+          ? prev.map(s => s.id === kayit.id ? kayit : s)
+          : [...prev, kayit]);
         if (wasEditing) { setEditingStudent(null); setActiveTab('list'); }
         showToast(wasEditing ? 'Öğrenci güncellendi!' : `${data.fullName} eklendi!`, 'success');
       }
+      return true;
     } catch (e) {
-      console.error(e);
-      showToast('Kaydetme sırasında hata oluştu. Bağlantıyı kontrol edin.', 'error');
+      showToast(dbError(e, 'Kaydedilemedi, yazdıklarınız duruyor. Bağlantıyı kontrol edip tekrar deneyin.'), 'error');
+      return false;
     }
   };
 
@@ -401,6 +434,8 @@ function App() {
     }
   };
 
+  const SD_UYARI = ' Sürekli devamsız işareti saklanamadı; supabase-devamsiz-koru.sql dosyasını çalıştırın.';
+
   const handleEditRequest = student => {
     setEditingStudent(student);
     setActiveTab('add');
@@ -408,10 +443,10 @@ function App() {
 
   const handleDeferStudent = async student => {
     try {
-      const rec = await DB.deferStudent(student);
+      const { rec, sdSaklandi } = await DB.deferStudent(student);
       setStudents(prev => prev.filter(s => s.id !== student.id));
       setDeferred(prev => [...prev, rec]);
-      showToast(`${student.fullName} başarıyla iptal edildi.`, 'success');
+      showToast(`${student.fullName} başarıyla iptal edildi.` + (sdSaklandi ? '' : SD_UYARI), sdSaklandi ? 'success' : 'error');
     } catch (e) {
       console.error(e);
       showToast('İşlem sırasında hata oluştu.', 'error');
@@ -420,10 +455,10 @@ function App() {
 
   const handleRestoreStudent = async student => {
     try {
-      const rest = await DB.restoreStudent(student);
+      const { rest, sdTamam } = await DB.restoreStudent(student);
       setDeferred(prev => prev.filter(s => s.id !== student.id));
       setStudents(prev => [...prev, rest]);
-      showToast(`${student.fullName} aktif listeye geri alındı.`, 'success');
+      showToast(`${student.fullName} aktif listeye geri alındı.` + (sdTamam ? '' : ' Sürekli devamsız işareti geri konamadı, elle işaretleyin.'), sdTamam ? 'success' : 'error');
     } catch (e) {
       console.error(e);
       showToast('İşlem sırasında hata oluştu.', 'error');
@@ -443,10 +478,10 @@ function App() {
 
   const handleTransferStudent = async student => {
     try {
-      const rec = await DB.transferStudent(student);
+      const { rec, sdSaklandi } = await DB.transferStudent(student);
       setStudents(prev => prev.filter(s => s.id !== student.id));
       setTransferred(prev => [...prev, rec]);
-      showToast(`${student.fullName} "Nakil Gidenler" listesine aktarıldı.`, 'success');
+      showToast(`${student.fullName} "Nakil Gidenler" listesine aktarıldı.` + (sdSaklandi ? '' : SD_UYARI), sdSaklandi ? 'success' : 'error');
     } catch (e) {
       console.error(e);
       showToast('İşlem sırasında hata oluştu.', 'error');
@@ -455,10 +490,10 @@ function App() {
 
   const handleRestoreTransferred = async student => {
     try {
-      const rest = await DB.restoreTransferred(student);
+      const { rest, sdTamam } = await DB.restoreTransferred(student);
       setTransferred(prev => prev.filter(s => s.id !== student.id));
       setStudents(prev => [...prev, rest]);
-      showToast(`${student.fullName} aktif listeye geri alındı.`, 'success');
+      showToast(`${student.fullName} aktif listeye geri alındı.` + (sdTamam ? '' : ' Sürekli devamsız işareti geri konamadı, elle işaretleyin.'), sdTamam ? 'success' : 'error');
     } catch (e) {
       console.error(e);
       showToast('İşlem sırasında hata oluştu.', 'error');
@@ -476,11 +511,12 @@ function App() {
 
   const handleApplyClassImport = async (updates, inserts) => {
     try {
-      await DB.saveClassAssignments(updates, inserts);
-      const map = new Map(updates.map(u => [u.id, u]));
+      const { saved, skipped } = await DB.saveClassAssignments(updates, inserts, students);
+      const map = new Map(saved.map(u => [u.id, u]));
       setStudents(prev => [...prev.map(s => map.has(s.id) ? map.get(s.id) : s), ...inserts]);
       const parts = [];
-      if (updates.length) parts.push(`${updates.length} öğrencinin şubesi kaydedildi`);
+      if (saved.length) parts.push(`${saved.length} öğrencinin şubesi kaydedildi`);
+      if (skipped) parts.push(`${skipped} öğrenci artık listede olmadığı için atlandı`);
       if (inserts.length) parts.push(`${inserts.length} yeni kayıt eklendi`);
       showToast(parts.join(', ') + '.', 'success');
     } catch (e) {
@@ -490,14 +526,9 @@ function App() {
 
   const handleChangeStudentClass = async (student, className) => {
     /* Öğretmen adı da yeni şubeninkiyle değişir; eskisi öğrencinin üzerinde kalmasın. */
-    const updated = {
-      ...student,
-      className: className || '',
-      classTeacher: className ? Helpers.classTeacherOf(students.filter(s => s.id !== student.id), className) : '',
-      updatedAt: new Date().toISOString()
-    };
+    const teacher = className ? Helpers.classTeacherOf(students.filter(s => s.id !== student.id), className) : '';
     try {
-      await DB.updateStudentClass(updated);
+      const updated = await DB.updateStudentClass(student.id, className, teacher);
       setStudents(prev => prev.map(s => s.id === updated.id ? updated : s));
     } catch (e) {
       showToast(dbError(e, 'Şube değiştirilemedi.'), 'error');
@@ -505,14 +536,10 @@ function App() {
   };
 
   const handleChangeClassTeacher = async (className, teacher) => {
-    const targets = students.filter(s => s.className === className);
-    if (!targets.length) return;
-    const now = new Date().toISOString();
-    const updates = targets.map(s => ({ ...s, classTeacher: teacher, updatedAt: now }));
+    if (!students.some(s => s.className === className)) return;
     try {
-      await DB.saveClassAssignments(updates, []);
-      const map = new Map(updates.map(u => [u.id, u]));
-      setStudents(prev => prev.map(s => map.has(s.id) ? map.get(s.id) : s));
+      await DB.setClassTeacher(className, teacher);
+      setStudents(prev => prev.map(s => s.className === className ? { ...s, classTeacher: teacher } : s));
       showToast(teacher
         ? `${className} şubesinin öğretmeni ${teacher} olarak kaydedildi.`
         : `${className} şubesinin öğretmen bilgisi temizlendi.`, 'success');
@@ -550,7 +577,7 @@ function App() {
         cacheSet('app_logo', merged.logo || '');
         /* Yeni özeti al ki bir sonraki açılışta logo boşuna inmesin. */
         const taze = await DB.loadSettings();
-        cacheSet('app_logo_hash', taze.logoHash || '');
+        cacheSet('app_logo_hash', (taze && taze.logoHash) || '');
       }
     } catch (e) {
       console.error(e);
@@ -733,6 +760,9 @@ function App() {
     }));
   }
 
+  /* Liste sağlam gelmeden hiçbir ekran açılmaz: boş liste "0 öğrenci" gibi
+     görünmesin, boş yedek alınmasın. */
+  const ekran = veriHazir ? activeTab : '';
   const navItems = [{
     id: 'add',
     label: 'Yeni Kayıt İşlemleri',
@@ -855,7 +885,18 @@ function App() {
        "main" element seçicisini (0,0,1) her zaman ezdiğinden, mobil iç boşluk
        kuralları bu sınıfla birlikte yazılır. Masaüstünde hiçbir etkisi yok. */
     className: "app-main flex-1 p-4 md:p-6 overflow-y-auto w-full max-w-[1600px] mx-auto"
-  }, activeTab === 'add' && /*#__PURE__*/React.createElement(StudentFormView, {
+  }, veriHatasi && /*#__PURE__*/React.createElement("div", {
+    role: "alert",
+    style: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, padding: '12px 16px', marginBottom: 16, borderRadius: 14, background: '#FBE9E5', border: '1px solid var(--pencil)', color: 'var(--ink)', fontSize: 14, fontWeight: 600 }
+  }, /*#__PURE__*/React.createElement("span", { style: { flex: '1 1 260px' } }, veriHazir
+    ? 'Bağlantı kurulamadı. Ekrandaki liste güncel olmayabilir.'
+    : 'Öğrenci listesi yüklenemedi. Kayıtlarınız silinmedi; internet bağlantınızı kontrol edin.'),
+  /*#__PURE__*/React.createElement("button", {
+    type: "button", onClick: () => loadData(),
+    style: { minHeight: 44, padding: '0 18px', borderRadius: 12, border: 'none', background: 'var(--pencil)', color: '#fff', fontWeight: 800, cursor: 'pointer' }
+  }, 'Tekrar dene')), !veriHazir && !veriHatasi && /*#__PURE__*/React.createElement("p", {
+    style: { padding: '40px 0', textAlign: 'center', fontWeight: 700, color: 'var(--ink-soft)' }
+  }, 'Öğrenciler yükleniyor…'), ekran === 'add' && /*#__PURE__*/React.createElement(StudentFormView, {
     onSave: handleSaveStudent,
     showToast: showToast,
     students: students,
@@ -866,7 +907,7 @@ function App() {
       setEditingStudent(null);
       setActiveTab('list');
     }
-  }), activeTab === 'list' && /*#__PURE__*/React.createElement(StudentListView, {
+  }), ekran === 'list' && /*#__PURE__*/React.createElement(StudentListView, {
     students: students,
     onDefer: handleDeferStudent,
     onTransfer: handleTransferStudent,
@@ -875,7 +916,7 @@ function App() {
     onChronicAbsent: handleChronicAbsent,
     showToast: showToast,
     referenceDate: schoolStartDate
-  }), activeTab === 'classes' && /*#__PURE__*/React.createElement(ClassesView, {
+  }), ekran === 'classes' && /*#__PURE__*/React.createElement(ClassesView, {
     students: students,
     deferred: deferred,
     transferred: transferred,
@@ -884,18 +925,18 @@ function App() {
     onChangeTeacher: handleChangeClassTeacher,
     onClearClasses: handleClearClasses,
     showToast: showToast
-  }), activeTab === 'deferred' && /*#__PURE__*/React.createElement(DeferredView, {
+  }), ekran === 'deferred' && /*#__PURE__*/React.createElement(DeferredView, {
     deferred: deferred,
     onRestore: handleRestoreStudent,
     onDelete: handleDeleteDeferred
-  }), activeTab === 'transferred' && /*#__PURE__*/React.createElement(TransferredView, {
+  }), ekran === 'transferred' && /*#__PURE__*/React.createElement(TransferredView, {
     transferred: transferred,
     onRestore: handleRestoreTransferred
-  }), activeTab === 'dashboard' && /*#__PURE__*/React.createElement(DashboardView, {
+  }), ekran === 'dashboard' && /*#__PURE__*/React.createElement(DashboardView, {
     students: students,
     deferred: deferred,
     referenceDate: schoolStartDate
-  }), activeTab === 'messages' && (typeof MessagesView !== 'undefined'
+  }), ekran === 'messages' && (typeof MessagesView !== 'undefined'
     ? /*#__PURE__*/React.createElement(MessagesView, {
         showToast: showToast,
         onUnreadChange: setUnreadMessages,
@@ -923,7 +964,7 @@ function App() {
       }, "js/view-messages.js"), " dosyası bulunamadı ya da ", /*#__PURE__*/React.createElement("code", {
         className: "px-1.5 py-0.5 bg-[var(--paper)] rounded font-mono text-xs"
       }, "index.html"), " içindeki script satırı eksik. Dosyayı yükleyip sayfayı Ctrl+F5 ile yenileyin."))
-  ), activeTab === 'settings' && /*#__PURE__*/React.createElement(SettingsView, {
+  ), ekran === 'settings' && /*#__PURE__*/React.createElement(SettingsView, {
     appTitle: appTitle,
     setAppTitle: setAppTitle,
     subtitle: subtitle,

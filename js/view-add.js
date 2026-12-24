@@ -24,6 +24,8 @@ const StudentFormView = ({
   };
   const [form, setForm] = useState(emptyForm);
   const [bulkPreview, setBulkPreview] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);      // çift tıklama iki kayıt açmasın
   useEffect(() => {
     setForm(editingStudent ? { ...emptyForm, ...editingStudent } : emptyForm);
   }, [editingStudent]);
@@ -39,8 +41,9 @@ const StudentFormView = ({
       [name]: type === 'checkbox' ? checked : name === 'studentNo' ? String(value).replace(/\D/g, '') : name === 'phone' ? Helpers.telGiris(value) : value
     }));
   };
-  const handleSubmit = e => {
+  const handleSubmit = async e => {
     e.preventDefault();
+    if (savingRef.current) return;
     if (!form.fullName || !form.birthDate) {
       showToast('Ad Soyad ve Doğum Tarihi zorunludur.', 'error');
       return;
@@ -71,12 +74,18 @@ const StudentFormView = ({
       fullName: Helpers.toTurkishProperCase(form.fullName),
       phone: Helpers.formatPhone(form.phone),
       studentNo: String(form.studentNo || '').trim(),
-      nationality: form.isForeign ? 'Yabancı' : 'Türk',
+      nationality: editingStudent && editingStudent.nationality && !!form.isForeign === !!editingStudent.isForeign
+        ? editingStudent.nationality : (form.isForeign ? 'Yabancı' : 'Türk'),
       createdAt: form.createdAt || new Date().toISOString(),
       updatedAt: new Date().toISOString()
     };
-    onSave(studentData);
-    if (!editingStudent) setForm(emptyForm);
+    savingRef.current = true; setSaving(true);
+    const ok = await onSave(studentData);
+    savingRef.current = false; setSaving(false);
+    if (editingStudent) return;
+    /* Kaydedilemediyse yazılanlar kalır; aynı kimlikle yeniden denenir ki
+       ilk istek aslında ulaştıysa öğrenci iki kez eklenmesin. */
+    setForm(ok === false ? prev => ({ ...prev, id: studentData.id, createdAt: studentData.createdAt }) : emptyForm);
   };
   const handleDownloadTemplate = () => {
     if (!window.XLSX) return showToast('Excel kütüphanesi yükleniyor, tekrar deneyin.', 'error');
@@ -111,7 +120,7 @@ const StudentFormView = ({
           const bDateParsed = Helpers.parseExcelDate(bDate);
           let gender = 'Erkek';
           if (genderStr && String(genderStr).trim().toLowerCase().startsWith('k')) gender = 'Kız';
-          const nationality = nationalityStr ? String(nationalityStr).trim() : 'Türk';
+          const nationality = Helpers.uyruk(nationalityStr);
           let isValid = true,
             reason = '';
           if (!nameStr) {
@@ -131,6 +140,7 @@ const StudentFormView = ({
             reason = '"Nakil Gidenler" listesinde mevcut';
           }
           previewData.push({
+            id: crypto.randomUUID(),
             tc: tcStr,
             fullName: Helpers.toTurkishProperCase(nameStr),
             birthDate: bDateParsed,
@@ -154,22 +164,27 @@ const StudentFormView = ({
     };
     reader.readAsBinaryString(file);
   };
-  const handleConfirmBulkUpload = () => {
-    if (!bulkPreview) return;
+  const handleConfirmBulkUpload = async () => {
+    if (!bulkPreview || savingRef.current) return;
     const newStudents = bulkPreview.previewData.filter(d => d.isValid).map(d => ({
-      id: crypto.randomUUID(),
+      id: d.id,
       tc: d.tc,
       fullName: d.fullName,
       birthDate: d.birthDate,
       gender: d.gender,
       nationality: d.nationality,
       phone: '',
-      isForeign: d.nationality.toLowerCase() !== 'türk',
+      isForeign: d.nationality !== 'Türk',
       isPreschool: false,
       hasMaterials: false,
       createdAt: new Date().toISOString()
     }));
-    if (newStudents.length > 0) onSave(newStudents, true);
+    if (newStudents.length > 0) {
+      savingRef.current = true;
+      const ok = await onSave(newStudents, true);
+      savingRef.current = false;
+      if (ok === false) return;          // liste açık kalsın, tekrar denenebilsin
+    }
     setBulkPreview(null);
   };
   return /*#__PURE__*/React.createElement("div", {
@@ -347,6 +362,7 @@ const StudentFormView = ({
     className: "form-actions pt-4 flex justify-end"
   }, /*#__PURE__*/React.createElement("button", {
     type: "submit",
+    disabled: saving,
     className: "px-6 py-3 text-base bg-[var(--pencil)] text-white font-bold rounded-xl shadow-md hover:bg-[var(--pencil-dark)] hover:shadow-lg transition-all active:scale-95"
-  }, editingStudent ? 'Değişiklikleri Kaydet' : 'Kayıt Oluştur')))));
+  }, saving ? 'Kaydediliyor…' : editingStudent ? 'Değişiklikleri Kaydet' : 'Kayıt Oluştur')))));
 };

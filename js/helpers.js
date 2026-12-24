@@ -2,6 +2,12 @@
    MODULE: HELPERS & DOĞRULAYICILAR
    ========================================================================= */
 const Helpers = {
+  /* "T.C.", "TC", "Türkiye" … hepsi 'Türk' sayılır; diğerleri yazıldığı gibi kalır. */
+  uyruk(v) {
+    const s = String(v == null ? '' : v).trim();
+    const k = s.toLocaleLowerCase('tr-TR').replace(/[.\s]/g, '').replace(/ü/g, 'u').replace(/ı/g, 'i');
+    return !k || /^(tc|tr|turk|turkiye|turkey|tcvatandasi|tcvatandaşi|turkiyecumhuriyeti|turkiyecumhuriyetivatandaşi)$/.test(k) ? 'Türk' : s;
+  },
   /* Öğretmen adı her öğrencinin kaydında ayrı durur. Şube değiştiren bir
      öğrencide eski öğretmenin adı kalmış olabilir; bu yüzden şubenin
      öğretmeni, o şubede EN ÇOK geçen addır. Bütün ekranlar bunu kullanır. */
@@ -162,14 +168,19 @@ const Helpers = {
       const date = new Date(Math.round((val - 25569) * 86400 * 1000));
       return date.toISOString().split('T')[0];
     }
+    /* Metin: gg.aa.yyyy, gg/aa/yyyy, gg-aa-yyyy ve yıl başta yazılmış hâlleri.
+       Tanınmayan ya da takvimde olmayan tarih '' döner; satır "hatalı" görünür,
+       veritabanına bozuk tarih gidip bütün aktarımı durdurmaz. */
     const str = String(val).trim();
-    if (/^\d{4}-\d{2}-\d{2}/.test(str)) return str.split('T')[0];
-    const dotParts = str.split('.');
-    if (dotParts.length === 3) {
-      const [dd, mm, yyyy] = dotParts;
-      return `${yyyy.padStart(4, '20')}-${mm.padStart(2, '0')}-${dd.padStart(2, '0')}`;
-    }
-    return str;
+    if (/^\d{5}$/.test(str)) return Helpers.parseExcelDate(Number(str));
+    let y, m, d, e;
+    if ((e = /^(\d{4})[.\/-](\d{1,2})[.\/-](\d{1,2})(?!\d)/.exec(str))) [, y, m, d] = e;
+    else if ((e = /^(\d{1,2})\s*[.\/-]\s*(\d{1,2})\s*[.\/-]\s*(\d{4}|\d{2})(?!\d)/.exec(str))) [, d, m, y] = e;
+    else return '';
+    if (y.length === 2) y = '20' + y;
+    const t = new Date(Date.UTC(+y, +m - 1, +d));
+    if (t.getUTCMonth() !== +m - 1 || t.getUTCDate() !== +d) return '';
+    return `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
   }
 };
 

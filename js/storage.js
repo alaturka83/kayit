@@ -77,14 +77,60 @@ function _rowToStudent(r) {
     updatedAt: r.updated_at || ''
   };
 }
+/* Sürekli devamsız işareti erteleme / nakil sırasında da saklanır.
+   Kurulum: supabase-devamsiz-koru.sql */
+function _sdSutunlari(s) {
+  return s.chronicAbsent ? {
+    chronic_absent: true,
+    chronic_absent_since: s.chronicAbsentSince || null,
+    chronic_absent_note: s.chronicAbsentNote || null
+  } : {};
+}
+/* Ertelenen / nakil kaydı ekler. SQL henüz çalıştırılmadıysa işaretsiz ekler
+   ve false döner; kayıt işlemi bu yüzden durmaz. */
+async function _arsivEkle(tablo, satirlar) {
+  const { error } = await _sb.from(tablo).insert(satirlar);
+  if (!error) return true;
+  if (!/chronic_absent/.test(error.message || '')) throw error;
+  const sade = satirlar.map(({ chronic_absent, chronic_absent_since, chronic_absent_note, ...r }) => r);
+  const { error: e2 } = await _sb.from(tablo).insert(sade);
+  if (e2) throw e2;
+  return false;
+}
+/* Listeye geri dönen öğrencilerin işaretini yeniden koyar. Hepsi tamamsa true. */
+async function _sdGeriKoy(list) {
+  let tamam = true;
+  for (const s of (list || []).filter(x => x.chronicAbsent)) {
+    try { await DB.setChronicAbsent(s.id, true, s.chronicAbsentSince, s.chronicAbsentNote); }
+    catch (e) { console.warn('devamsızlık işareti geri konamadı', e); tamam = false; }
+  }
+  return tamam;
+}
+/* YALNIZCA DEĞİŞEN SÜTUNLAR
+   Ekran eski kalmışken kaydedilen bir öğrenci, öğretmenin bu arada düzelttiği
+   telefonu ezmesin diye bütün satır değil sadece fark gönderilir. */
+function _fark(eski, yeni) {
+  const a = _studentToRow(eski), b = _studentToRow(yeni), f = {};
+  Object.keys(b).forEach(k => {
+    if (k !== 'id' && k !== 'created_at' && k !== 'updated_at' && a[k] !== b[k]) f[k] = b[k];
+  });
+  return f;
+}
+async function _satirGuncelle(id, fark) {
+  const { data, error } = await _sb.from('students')
+    .update({ ...fark, updated_at: new Date().toISOString() }).eq('id', id).select('*').maybeSingle();
+  if (error) throw error;
+  if (!data) throw new Error('Öğrenci listede bulunamadı; ertelenmiş veya nakil gitmiş olabilir. Sayfayı yenileyin.');
+  return _rowToStudent(data);
+}
 function _deferredToRow(s) {
-  return { ..._studentToRow(s), deferred_at: s.deferredAt || new Date().toISOString() };
+  return { ..._studentToRow(s), ..._sdSutunlari(s), deferred_at: s.deferredAt || new Date().toISOString() };
 }
 function _rowToDeferred(r) {
   return { ..._rowToStudent(r), deferredAt: r.deferred_at || '' };
 }
 function _transferredToRow(s) {
-  return { ..._studentToRow(s), transferred_at: s.transferredAt || new Date().toISOString() };
+  return { ..._studentToRow(s), ..._sdSutunlari(s), transferred_at: s.transferredAt || new Date().toISOString() };
 }
 function _rowToTransferred(r) {
   return { ..._rowToStudent(r), transferredAt: r.transferred_at || '' };
@@ -236,7 +282,8 @@ const DB = {
       else break;
       ({ data, error } = await _sb.from('settings').select(sutunlar()).eq('id', 1).maybeSingle());
     }
-    if (error || !data) return fallback;
+    if (error) { console.warn('ayarlar okunamadı', error.message); return null; }   // ekrandaki ayarlar korunur
+    if (!data) return fallback;
     return {
       appTitle: data.app_title || fallback.appTitle,
       subtitle: data.subtitle || '',
@@ -262,19 +309,19 @@ const DB = {
   async loadStudents() {
     if (!_sb) return [];
     const { data, error } = await _sb.from('students').select('*').order('created_at', { ascending: true });
-    if (error) { console.error('students okuma hatası', error); return []; }
+    if (error) throw error;      // boş liste DÖNMEZ: "0 kayıt" sanılmasın
     return (data || []).map(_rowToStudent);
   },
   async loadDeferred() {
     if (!_sb) return [];
     const { data, error } = await _sb.from('deferred').select('*').order('deferred_at', { ascending: true });
-    if (error) { console.error('deferred okuma hatası', error); return []; }
+    if (error) throw error;      // boş liste DÖNMEZ: "0 kayıt" sanılmasın
     return (data || []).map(_rowToDeferred);
   },
   async loadTransferred() {
     if (!_sb) return [];
     const { data, error } = await _sb.from('transferred').select('*').order('transferred_at', { ascending: true });
-    if (error) { console.error('transferred okuma hatası', error); return []; }
+    if (error) throw error;      // boş liste DÖNMEZ: "0 kayıt" sanılmasın
     return (data || []).map(_rowToTransferred);
   },
   /* settings artık logoyu içermez; logo ayrıca loadLogo() ile alınır. */
@@ -290,39 +337,42 @@ const DB = {
     const { error } = await _sb.from('students').upsert(_studentToRow(student));
     if (error) throw error;
   },
+  /* Düzenleme: yalnızca değişen alanları yazar, sunucudaki güncel kaydı döner. */
+  async updateStudent(eski, yeni) {
+    return _satirGuncelle(eski.id, _fark(eski, yeni));
+  },
   async insertStudents(list) {
     if (!list || !list.length) return;
     const { error } = await _sb.from('students').insert(list.map(_studentToRow));
     if (error) throw error;
+    await _sdGeriKoy(list);
   },
   /* Aşağıdaki iki fonksiyon yalnızca yedekten "BİRLEŞTİR" ile içe aktarmada
      kullanılır: var olan hiçbir kaydı silmez ya da güncellemez, sadece
      eksik olanları ekler. */
   async insertDeferred(list) {
     if (!list || !list.length) return;
-    const { error } = await _sb.from('deferred').insert(list.map(_deferredToRow));
-    if (error) throw error;
+    await _arsivEkle('deferred', list.map(_deferredToRow));
   },
   async insertTransferred(list) {
     if (!list || !list.length) return;
-    const { error } = await _sb.from('transferred').insert(list.map(_transferredToRow));
-    if (error) throw error;
+    await _arsivEkle('transferred', list.map(_transferredToRow));
   },
   async deferStudent(student) {
     const rec = { ...student, deferredAt: new Date().toISOString() };
-    const { error: e1 } = await _sb.from('deferred').insert(_deferredToRow(rec));
-    if (e1) throw e1;
+    const sdSaklandi = await _arsivEkle('deferred', [_deferredToRow(rec)]);
     const { error: e2 } = await _sb.from('students').delete().eq('id', student.id);
     if (e2) throw e2;
-    return rec;
+    return { rec, sdSaklandi };
   },
   async restoreStudent(student) {
     const { deferredAt, ...rest } = student;
     const { error: e1 } = await _sb.from('students').insert(_studentToRow(rest));
     if (e1) throw e1;
+    const sdTamam = await _sdGeriKoy([rest]);
     const { error: e2 } = await _sb.from('deferred').delete().eq('id', student.id);
     if (e2) throw e2;
-    return rest;
+    return { rest, sdTamam };
   },
   async deleteDeferred(student) {
     const { error } = await _sb.from('deferred').delete().eq('id', student.id);
@@ -330,19 +380,19 @@ const DB = {
   },
   async transferStudent(student) {
     const rec = { ...student, transferredAt: new Date().toISOString() };
-    const { error: e1 } = await _sb.from('transferred').insert(_transferredToRow(rec));
-    if (e1) throw e1;
+    const sdSaklandi = await _arsivEkle('transferred', [_transferredToRow(rec)]);
     const { error: e2 } = await _sb.from('students').delete().eq('id', student.id);
     if (e2) throw e2;
-    return rec;
+    return { rec, sdSaklandi };
   },
   async restoreTransferred(student) {
     const { transferredAt, ...rest } = student;
     const { error: e1 } = await _sb.from('students').insert(_studentToRow(rest));
     if (e1) throw e1;
+    const sdTamam = await _sdGeriKoy([rest]);
     const { error: e2 } = await _sb.from('transferred').delete().eq('id', student.id);
     if (e2) throw e2;
-    return rest;
+    return { rest, sdTamam };
   },
 
   /* ------------------------- SÜREKLİ DEVAMSIZ --------------------------
@@ -429,18 +479,40 @@ const DB = {
   },
 
   /* --------------------------- SINIF DAĞILIMI ------------------------- */
-  async saveClassAssignments(updates, inserts) {
+  /* originals: updates listesindeki öğrencilerin ekrandaki eski hâlleri. Fark
+     bulunup sunucudaki GÜNCEL kaydın üstüne konur. { saved, skipped } döner. */
+  async saveClassAssignments(updates, inserts, originals) {
+    let saved = [], skipped = 0;
     if (updates && updates.length) {
-      const { error } = await _sb.from('students').upsert(updates.map(_studentToRow));
-      if (error) throw error;
+      const guncel = new Map((await this.loadStudents()).map(s => [s.id, s]));
+      const eski = new Map((originals || []).map(s => [s.id, s]));
+      const rows = [];
+      updates.forEach(u => {
+        const g = guncel.get(u.id);
+        if (!g) { skipped++; return; }            // bu arada ertelenmiş / nakil gitmiş
+        const f = _fark(eski.get(u.id) || g, u);
+        if (f.phone && g.phone) delete f.phone;   // öğretmen bu arada numara girmişse o kalır
+        rows.push({ ..._studentToRow(g), ...f, updated_at: new Date().toISOString() });
+      });
+      if (rows.length) {
+        const { data, error } = await _sb.from('students').upsert(rows).select('*');
+        if (error) throw error;
+        saved = (data || []).map(_rowToStudent);
+      }
     }
     if (inserts && inserts.length) {
       const { error } = await _sb.from('students').insert(inserts.map(_studentToRow));
       if (error) throw error;
     }
+    return { saved, skipped };
   },
-  async updateStudentClass(student) {
-    const { error } = await _sb.from('students').upsert(_studentToRow(student));
+  async updateStudentClass(id, className, classTeacher) {
+    return _satirGuncelle(id, { class_name: className || null, class_teacher: classTeacher || null });
+  },
+  /* Şubedeki bütün öğrencilerde yalnızca öğretmen adını yazar. */
+  async setClassTeacher(className, teacher) {
+    const { error } = await _sb.from('students')
+      .update({ class_teacher: teacher || null, updated_at: new Date().toISOString() }).eq('class_name', className);
     if (error) throw error;
   },
   async clearAllClasses(students) {
@@ -816,14 +888,13 @@ const DB = {
     if (students && students.length) {
       const { error } = await _sb.from('students').insert(students.map(_studentToRow));
       if (error) throw error;
+      await _sdGeriKoy(students);
     }
     if (deferred && deferred.length) {
-      const { error } = await _sb.from('deferred').insert(deferred.map(_deferredToRow));
-      if (error) throw error;
+      await _arsivEkle('deferred', deferred.map(_deferredToRow));
     }
     if (transferred && transferred.length) {
-      const { error } = await _sb.from('transferred').insert(transferred.map(_transferredToRow));
-      if (error) throw error;
+      await _arsivEkle('transferred', transferred.map(_transferredToRow));
     }
     await this.saveSettings(settings);
   },
