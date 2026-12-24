@@ -1021,7 +1021,7 @@ const ClassImportModal = ({
         updates.push({
           ...s,
           className: row.className,
-          classTeacher: row.teacher || s.classTeacher || '',
+          classTeacher: row.teacher || (s.className === row.className ? s.classTeacher : Helpers.classTeacherOf(students, row.className)) || '',
           studentNo: row.studentNo || s.studentNo || '',
           // Boş olan alanları MEB listesinden tamamla; dolu olanlara dokunma.
           phone: s.phone || row.phone || '',
@@ -1441,7 +1441,7 @@ const ClassesView = ({
     return {
       name,
       list,
-      teacher: (list.find(s => s.classTeacher) || {}).classTeacher || '',
+      teacher: Helpers.classTeacherOf(list, name),
       total: list.length,
       kiz: list.filter(s => (s.gender || 'Erkek') === 'Kız').length,
       erkek: list.filter(s => (s.gender || 'Erkek') !== 'Kız').length,
@@ -1543,7 +1543,8 @@ const ClassesView = ({
     const raw = window.prompt(`${g.name} şubesinin sınıf öğretmeni`, g.teacher || '');
     if (raw === null) return;
     const name = Helpers.toTurkishProperCase(raw.trim());
-    if (name === (g.teacher || '')) return;
+    /* Ad aynı olsa da kaydında farklı ad kalmış öğrenci varsa hepsi düzeltilir. */
+    if (name === (g.teacher || '') && g.list.every(s => (s.classTeacher || '') === name)) return;
     if (onChangeTeacher) onChangeTeacher(g.name, name);
   };
 

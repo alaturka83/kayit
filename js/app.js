@@ -489,7 +489,13 @@ function App() {
   };
 
   const handleChangeStudentClass = async (student, className) => {
-    const updated = { ...student, className: className || '', updatedAt: new Date().toISOString() };
+    /* Öğretmen adı da yeni şubeninkiyle değişir; eskisi öğrencinin üzerinde kalmasın. */
+    const updated = {
+      ...student,
+      className: className || '',
+      classTeacher: className ? Helpers.classTeacherOf(students.filter(s => s.id !== student.id), className) : '',
+      updatedAt: new Date().toISOString()
+    };
     try {
       await DB.updateStudentClass(updated);
       setStudents(prev => prev.map(s => s.id === updated.id ? updated : s));
@@ -900,7 +906,7 @@ function App() {
            idarenin açtığı mesaj kaydına teacher_name olarak yazılır. */
         classTeachers: students.reduce((acc, s) => {
           if (s.className && s.classTeacher && !acc[s.className]) {
-            acc[s.className] = s.classTeacher;
+            acc[s.className] = Helpers.classTeacherOf(students, s.className);
           }
           return acc;
         }, {})

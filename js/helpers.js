@@ -2,6 +2,19 @@
    MODULE: HELPERS & DOĞRULAYICILAR
    ========================================================================= */
 const Helpers = {
+  /* Öğretmen adı her öğrencinin kaydında ayrı durur. Şube değiştiren bir
+     öğrencide eski öğretmenin adı kalmış olabilir; bu yüzden şubenin
+     öğretmeni, o şubede EN ÇOK geçen addır. Bütün ekranlar bunu kullanır. */
+  classTeacherOf(students, className) {
+    const say = new Map();
+    (students || []).forEach(s => {
+      const ad = s.className === className ? String(s.classTeacher || '').trim() : '';
+      if (ad) say.set(ad, (say.get(ad) || 0) + 1);
+    });
+    let en = '', n = 0;
+    say.forEach((adet, ad) => { if (adet > n) { en = ad; n = adet; } });
+    return en;
+  },
   validateTC(tc) {
     if (!tc) return true;
     if (tc.length !== 11 || !/^\d+$/.test(tc) || tc.startsWith('0')) return false;

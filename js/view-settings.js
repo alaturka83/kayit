@@ -641,7 +641,7 @@ const SettingsView = ({
               /*#__PURE__*/React.createElement("div", { className: "activity-top" },
                 /*#__PURE__*/React.createElement("span", { className: "activity-class" }, r.class_name),
                 /*#__PURE__*/React.createElement("span", { className: "activity-teacher" },
-                  r.teacher_name || "\u00F6\u011Fretmen girilmedi")),
+                  Helpers.classTeacherOf(students, r.class_name) || r.teacher_name || "\u00F6\u011Fretmen girilmedi")),
               /*#__PURE__*/React.createElement("div", { className: "activity-sub" },
                 zamanMetni(r.last_seen), " \u00B7 ", r.session_count, " giri\u015F")),
             /*#__PURE__*/React.createElement("div", { className: "activity-time" },
@@ -882,7 +882,7 @@ const SettingsView = ({
     className: "p-2.5 font-bold text-[var(--board)]"
   }, r.class_name), /*#__PURE__*/React.createElement("td", {
     className: "p-2.5 font-semibold text-[var(--ink-soft)]"
-  }, r.class_teacher || "—"), /*#__PURE__*/React.createElement("td", {
+  }, Helpers.classTeacherOf(students, r.class_name) || r.class_teacher || "—"), /*#__PURE__*/React.createElement("td", {
     className: "p-2.5 text-center font-bold"
   }, r.student_count), /*#__PURE__*/React.createElement("td", {
     className: "p-2.5 font-mono font-black text-sm tracking-wider text-[var(--pencil)]"

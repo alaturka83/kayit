@@ -3078,8 +3078,10 @@
       lastClassName = className;
       lastCode = code;
       lastStudents = data;
-      const withTeacher = data.find(s => s.class_teacher && String(s.class_teacher).trim());
-      lastTeacher = withTeacher ? String(withTeacher.class_teacher).trim() : '';
+      /* Şubede en çok geçen ad: başka şubeden gelen öğrencide eski öğretmenin adı kalmış olabilir. */
+      const adSay = {};
+      data.forEach(s => { const ad = String(s.class_teacher || '').trim(); if (ad) adSay[ad] = (adSay[ad] || 0) + 1; });
+      lastTeacher = Object.keys(adSay).sort((a, b) => adSay[b] - adSay[a])[0] || '';
 
       heroPanelSub.style.display = 'none';
       heroClassTitle.style.display = 'block';
