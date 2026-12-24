@@ -2035,6 +2035,20 @@ h1,h2,h3,.serif{font-family:'Lora',serif;}
   border:none;border-radius:99px;background:var(--pencil);color:#fff;font-weight:800;font-size:.76rem;cursor:pointer;
   box-shadow:0 2px 8px rgba(0,0,0,.3);}
 .pe-del svg{width:15px;height:15px;}
+.pe-wide{grid-column:1 / -1;}
+/* Kadraj: resmi büyüt / küçült / yerleştir */
+.pe-crop{display:block;box-sizing:content-box;background:#fff;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;}
+.pe-crop:active{cursor:grabbing;}
+.pe-crop:focus-visible{outline:3px solid var(--gold);outline-offset:2px;}
+.pe-crop img{position:absolute;max-width:none;object-fit:fill;pointer-events:none;-webkit-user-drag:none;}
+.pe-zoom{display:flex;align-items:center;gap:8px;width:100%;}
+.pe-zoom input{flex:1;min-width:0;height:44px;margin:0;accent-color:var(--board);cursor:pointer;}
+.pe-zbtn{width:44px;height:44px;flex:none;border-radius:12px;border:1px solid var(--border);background:var(--card);
+  color:var(--ink);font-size:1.35rem;font-weight:700;line-height:1;cursor:pointer;}
+.pe-zreset{flex:none;height:44px;padding:0 12px;border-radius:12px;border:1px solid var(--border);background:var(--card);
+  color:var(--ink);font-size:.8rem;font-weight:700;cursor:pointer;}
+.pe-zbtn:hover,.pe-zreset:hover{background:var(--gold-soft);}
+.pe-zbtn:disabled,.pe-zreset:disabled{opacity:.5;cursor:not-allowed;}
 .pe-note{font-size:.7rem;color:var(--ink-soft);text-align:center;}
 
 /* Üst sağdaki "Resim Yükle" menüsü + etiket kısaltmaları */
@@ -2052,7 +2066,7 @@ h1,h2,h3,.serif{font-family:'Lora',serif;}
   .modal-sheet-compact::before{background:rgba(255,255,255,.35);}
   .pe{gap:10px;}
   .pe-frame{width:auto;height:min(36dvh,270px);}
-  .pe-note{display:none;}
+  .pe-note:not(.on){display:none;}
   .pe-name{font-size:1.1rem;}
   .ms-body{padding:12px 14px;}
 

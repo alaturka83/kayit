@@ -3,7 +3,8 @@
    -------------------------------------------------------------------------
    • Toplu yükleme: seçilen klasördeki resimler, DOSYA ADI = OKUL NUMARASI
      kuralıyla öğrencilere eşlenir (ör. 125.jpg -> okul no 125).
-   • Manuel yükleme: tek bir öğrenci seçilip resmi yüklenir / değiştirilir.
+   • Manuel yükleme: tek bir öğrenci seçilip resmi yüklenir / değiştirilir;
+     kaydetmeden önce resim büyütülüp küçültülür ve çerçeveye yerleştirilir.
    Resimler tarayıcıda 400 px'e küçültülüp JPEG'e çevrilir (≈20-40 KB), özel
    Storage kovasına yüklenir. Kurulum: supabase/supabase-ogrenci-foto.sql
    Stil için tailwind.css derlenmiş olduğundan yeni yerleşimler satır içi
@@ -221,17 +222,162 @@ const PhotoBulkModal = ({ files, students, onClose, onDone, showToast }) => {
   return _modalShell('Toplu Resim Yükleme', 'Dosya adı = okul numarası', busy ? () => {} : onClose, body, footer);
 };
 
+/* ------------------- KADRAJ (büyüt / küçült / yerleştir) -------------------
+   Çerçeve 3:4'tür ve genişliği 1 birim sayılır (yükseklik = CROP_R).
+   view = { z, x, y }: z = 1 iken resim çerçeveyi tam doldurur; x,y resim
+   merkezinin çerçeve merkezinden kaymasıdır. Ekrandaki önizleme de kaydedilen
+   resim de aynı cropBox() hesabını kullanır; ne görünüyorsa o kaydedilir. */
+const CROP_R = 4 / 3;
+const CROP_START = { z: 1, x: 0, y: 0 };
+const CROP_MAX_Z = 5;
+
+function cropBox(size, view) {
+  const cover = Math.max(1 / size.w, CROP_R / size.h);
+  const w = size.w * cover * view.z, h = size.h * cover * view.z;
+  return { w, h, left: 0.5 + view.x - w / 2, top: CROP_R / 2 + view.y - h / 2 };
+}
+/* En küçük hâl: resmin tamamı çerçeveye sığdıktan sonra yarısına kadar. */
+function cropMinZ(size) {
+  const a = 1 / size.w, b = CROP_R / size.h;
+  return 0.5 * Math.min(a, b) / Math.max(a, b);
+}
+/* Resim çerçeveden büyükse kenarda boşluk açılmaz; küçükse çerçeve dışına çıkmaz. */
+function cropClamp(size, view) {
+  const z = Math.min(CROP_MAX_Z, Math.max(cropMinZ(size), view.z));
+  const b = cropBox(size, { z, x: 0, y: 0 });
+  const mx = Math.abs(b.w - 1) / 2, my = Math.abs(b.h - CROP_R) / 2;
+  return { z, x: Math.min(mx, Math.max(-mx, view.x)), y: Math.min(my, Math.max(-my, view.y)) };
+}
+/* (px,py) noktası (merkeze göre) yerinde kalacak şekilde yakınlaştırır. */
+function cropZoomAt(size, view, z, px, py) {
+  z = Math.min(CROP_MAX_Z, Math.max(cropMinZ(size), z));
+  const k = z / view.z;
+  return cropClamp(size, { z, x: px - (px - view.x) * k, y: py - (py - view.y) * k });
+}
+function cropToBlob(img, view, height, quality) {
+  return new Promise((resolve, reject) => {
+    const W = Math.round(height / CROP_R);
+    const canvas = document.createElement('canvas');
+    canvas.width = W; canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, W, height);
+    ctx.imageSmoothingQuality = 'high';
+    const b = cropBox({ w: img.naturalWidth, h: img.naturalHeight }, view);
+    ctx.drawImage(img, b.left * W, b.top * W, b.w * W, b.h * W);
+    canvas.toBlob(r => r ? resolve(r) : reject(new Error('Resim dönüştürülemedi')), 'image/jpeg', quality);
+  });
+}
+/* Ayarlanan kadrajdan ana resmi (300×400) ve küçük kopyayı üretir. */
+async function prepareCroppedPhoto(img, view) {
+  const blob = await cropToBlob(img, view, PHOTO_MAX_PX, 0.88);
+  let thumb = '';
+  try { thumb = await blobToDataURL(await cropToBlob(img, view, 240, 0.8)); } catch (e) {}
+  return { blob, thumb };
+}
+
+/* Çerçeve + yakınlaştırma çubuğu. Sürükle: taşı · tekerlek / iki parmak: yakınlaştır. */
+const PhotoCropper = ({ src, alt, view, setView, imgRef, size, setSize, onError, disabled }) => {
+  const frameRef = useRef(null);
+  const pointers = useRef(new Map());
+  const live = useRef({});
+  live.current = { size, disabled };
+
+  const change = fn => { const s = live.current.size; if (s && !live.current.disabled) setView(v => fn(s, v)); };
+  /* Ekran noktasını, çerçeve merkezine göre birime çevirir. */
+  const toUnit = (cx, cy) => {
+    const r = frameRef.current.getBoundingClientRect();
+    return { x: (cx - r.left - r.width / 2) / r.width, y: (cy - r.top - r.height / 2) / r.width };
+  };
+
+  /* React tekerlek olayını "passive" bağladığı için preventDefault burada elle bağlanır. */
+  useEffect(() => {
+    const el = frameRef.current;
+    const onWheel = e => {
+      e.preventDefault();
+      const p = toUnit(e.clientX, e.clientY);
+      const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+      const k = Math.exp(-Math.max(-150, Math.min(150, dy)) * 0.0012);
+      change((s, v) => cropZoomAt(s, v, v.z * k, p.x, p.y));
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, []);
+
+  const summary = () => {
+    const a = Array.from(pointers.current.values()).slice(0, 2);
+    const mid = { x: a.reduce((t, p) => t + p.x, 0) / a.length, y: a.reduce((t, p) => t + p.y, 0) / a.length };
+    return { mid, dist: a.length === 2 ? Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) : 0 };
+  };
+  const down = e => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) {}
+    pointers.current.set(e.pointerId, toUnit(e.clientX, e.clientY));
+  };
+  const move = e => {
+    if (!pointers.current.has(e.pointerId)) return;
+    const before = summary();
+    pointers.current.set(e.pointerId, toUnit(e.clientX, e.clientY));
+    const after = summary();
+    const k = before.dist > 0.02 && after.dist > 0.02 ? after.dist / before.dist : 1;
+    change((s, v) => {
+      const m = cropClamp(s, { z: v.z, x: v.x + after.mid.x - before.mid.x, y: v.y + after.mid.y - before.mid.y });
+      return k === 1 ? m : cropZoomAt(s, m, m.z * k, after.mid.x, after.mid.y);
+    });
+  };
+  const up = e => { pointers.current.delete(e.pointerId); };
+  const zoomBy = k => change((s, v) => cropZoomAt(s, v, v.z * k, 0, 0));
+  const onKey = e => {
+    const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    if (d) { e.preventDefault(); change((s, v) => cropClamp(s, { z: v.z, x: v.x + d[0] * 0.02, y: v.y + d[1] * 0.02 })); }
+    else if (e.key === '+' || e.key === '=') { e.preventDefault(); zoomBy(1.08); }
+    else if (e.key === '-') { e.preventDefault(); zoomBy(1 / 1.08); }
+  };
+
+  const box = size && cropBox(size, view);
+  const pct = n => (n * 100) + '%';
+  /* Çubuk logaritmiktir: her yerde aynı hızda büyütür / küçültür. */
+  const lo = size ? Math.log(cropMinZ(size)) : -1, hi = Math.log(CROP_MAX_Z);
+  const off = disabled || !size;
+  return _h(React.Fragment, null,
+    _h('div', {
+      ref: frameRef, className: 'pe-frame has pe-crop', tabIndex: 0, role: 'group',
+      'aria-label': 'Resmi yerleştirme alanı. Ok tuşlarıyla taşıyın, artı ve eksiyle büyütüp küçültün.',
+      onPointerDown: down, onPointerMove: move, onPointerUp: up, onPointerCancel: up, onLostPointerCapture: up, onKeyDown: onKey
+    },
+      _h('img', {
+        ref: imgRef, src, alt, draggable: false, onError,
+        onLoad: e => setSize({ w: e.target.naturalWidth, h: e.target.naturalHeight }),
+        style: box
+          ? { width: pct(box.w), height: pct(box.h / CROP_R), left: pct(box.left), top: pct(box.top / CROP_R) }
+          : { visibility: 'hidden' }
+      })),
+    _h('div', { className: 'pe-zoom' },
+      _h('button', { type: 'button', className: 'pe-zbtn', disabled: off, onClick: () => zoomBy(1 / 1.1), 'aria-label': 'Küçült', title: 'Küçült' }, '−'),
+      _h('input', {
+        type: 'range', min: 0, max: 1000, step: 1, disabled: off, 'aria-label': 'Resim boyutu',
+        value: Math.round((Math.log(view.z) - lo) / (hi - lo) * 1000),
+        onChange: e => { const z = Math.exp(lo + (hi - lo) * Number(e.target.value) / 1000); change((s, v) => cropZoomAt(s, v, z, 0, 0)); }
+      }),
+      _h('button', { type: 'button', className: 'pe-zbtn', disabled: off, onClick: () => zoomBy(1.1), 'aria-label': 'Büyüt', title: 'Büyüt' }, '+'),
+      _h('button', { type: 'button', className: 'pe-zreset', disabled: off, onClick: () => setView(CROP_START) }, 'Sıfırla')));
+};
+
 /* --------------------------- MANUEL YÜKLEME ---------------------------- */
 const PhotoManualModal = ({ students, initialStudent, photoUrls, onClose, onDone, showToast }) => {
   const [selected, setSelected] = useState(initialStudent || null);
   const [q, setQ] = useState('');
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState('');
+  const [view, setView] = useState(CROP_START);     // kadraj
+  const [size, setSize] = useState(null);           // resmin gerçek ölçüsü (yüklenince)
+  const imgRef = useRef(null);
   const [busy, setBusy] = useState(false);
   const galleryRef = useRef(null);
   const cameraRef = useRef(null);
 
   useEffect(() => {
+    setView(CROP_START); setSize(null);
     if (!file) { setPreview(''); return; }
     const u = URL.createObjectURL(file);
     setPreview(u);
@@ -245,10 +391,10 @@ const PhotoManualModal = ({ students, initialStudent, photoUrls, onClose, onDone
   }, [students, q]);
 
   const save = async () => {
-    if (!selected || !file) return;
+    if (!selected || !file || !size || !imgRef.current) return;
     setBusy(true);
     try {
-      const { blob, thumb } = await preparePhoto(file);
+      const { blob, thumb } = await prepareCroppedPhoto(imgRef.current, view);
       const path = await DB.uploadStudentPhoto(selected.id, blob, thumb);
       onDone({ [selected.id]: path });
       if (showToast) showToast(`${selected.fullName} için resim kaydedildi.`, 'success');
@@ -258,6 +404,23 @@ const PhotoManualModal = ({ students, initialStudent, photoUrls, onClose, onDone
       if (showToast) showToast('Resim yüklenemedi. supabase-ogrenci-foto.sql çalıştırıldı mı? Bağlantıyı kontrol edin.', 'error');
       setBusy(false);
     }
+  };
+  const onBadImage = () => {
+    setFile(null);
+    if (showToast) showToast('Bu resim açılamadı. JPEG veya PNG bir resim seçin.', 'error');
+  };
+  /* Kayıtlı resmi yeniden seçtirmeden ayarlama ekranına alır. */
+  const adjustCurrent = async () => {
+    setBusy(true);
+    try {
+      const r = await fetch(currentUrl);
+      if (!r.ok) throw new Error('indirilemedi');
+      setFile(new File([await r.blob()], 'Mevcut resim', { type: 'image/jpeg' }));
+    } catch (e) {
+      console.error(e);
+      if (showToast) showToast('Mevcut resim açılamadı. Bağlantıyı kontrol edin.', 'error');
+    }
+    setBusy(false);
   };
   const remove = async () => {
     if (!selected || !selected.photoPath) return;
@@ -276,7 +439,7 @@ const PhotoManualModal = ({ students, initialStudent, photoUrls, onClose, onDone
   };
 
   const currentUrl = selected ? photoUrls[selected.photoPath] : '';
-  const shownUrl = preview || currentUrl;
+  const shownUrl = currentUrl;
 
   const picker = _h('div', { className: 'pe-picker' },
     _h('input', {
@@ -301,6 +464,7 @@ const PhotoManualModal = ({ students, initialStudent, photoUrls, onClose, onDone
   const svg = (d) => _h('svg', { width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true }, d);
   const icImage = svg([_h('rect', { key: 1, x: 3, y: 3, width: 18, height: 18, rx: 2 }), _h('circle', { key: 2, cx: 9, cy: 9, r: 2 }), _h('path', { key: 3, d: 'm21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21' })]);
   const icCamera = svg([_h('path', { key: 1, d: 'M14.5 4h-5L7.7 6.2A2 2 0 0 1 6.1 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-2.1a2 2 0 0 1-1.6-.8Z' }), _h('circle', { key: 2, cx: 12, cy: 13, r: 3.5 })]);
+  const icMove = svg([_h('path', { key: 1, d: 'M12 2v20M2 12h20' }), _h('path', { key: 2, d: 'm9 5 3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3' })]);
   const icTrash = svg([_h('path', { key: 1, d: 'M3 6h18' }), _h('path', { key: 2, d: 'M8 6V4h8v2' }), _h('path', { key: 3, d: 'M19 6l-1 14H6L5 6' })]);
 
   const initials = selected ? (selected.fullName || '?').trim().split(/\s+/).slice(0, 2).map(w => w.charAt(0).toLocaleUpperCase('tr-TR')).join('') : '';
@@ -317,27 +481,30 @@ const PhotoManualModal = ({ students, initialStudent, photoUrls, onClose, onDone
       _h('div', { className: 'pe-meta' },
         selected.className && _h('span', { className: 'pe-chip' }, selected.className),
         _h('span', { className: 'pe-chip' }, 'Okul No: ', selected.studentNo || '-'))),
-    _h('div', { className: 'pe-framewrap' },
+    file && preview
+      ? _h(PhotoCropper, { key: preview, src: preview, alt: selected.fullName, view, setView, imgRef, size, setSize, onError: onBadImage, disabled: busy })
+      : _h('div', { className: 'pe-framewrap' },
       _h('button', { type: 'button', className: 'pe-frame' + (shownUrl ? ' has' : ''), disabled: busy, onClick: openGallery, 'aria-label': 'Resim seç' },
         shownUrl
           ? _h('img', { src: shownUrl, alt: selected.fullName })
           : _h('span', { className: 'pe-empty' },
               _h('span', { className: 'pe-ini' }, initials),
               _h('span', { className: 'pe-hint' }, 'Resim eklemek için dokunun')),
-        shownUrl && _h('span', { className: 'pe-tag' + (file ? ' new' : '') }, file ? 'Yeni resim' : 'Mevcut resim')),
-      selected.photoPath && !file && _h('button', { type: 'button', className: 'pe-del', disabled: busy, onClick: remove, 'aria-label': 'Mevcut resmi sil' }, icTrash, _h('span', null, 'Resmi sil'))),
+        shownUrl && _h('span', { className: 'pe-tag' }, 'Mevcut resim')),
+      selected.photoPath && _h('button', { type: 'button', className: 'pe-del', disabled: busy, onClick: remove, 'aria-label': 'Mevcut resmi sil' }, icTrash, _h('span', null, 'Resmi sil'))),
     file && _h('div', { className: 'pe-file' }, file.name, ' · ', fmtSize(file.size)),
     _h('div', { className: 'pe-actions' },
       _h('button', { type: 'button', className: 'pe-act', disabled: busy, onClick: openGallery }, icImage, _h('span', null, file || shownUrl ? 'Galeriden değiştir' : 'Galeriden seç')),
-      _h('button', { type: 'button', className: 'pe-act', disabled: busy, onClick: openCamera }, icCamera, _h('span', null, 'Fotoğraf çek'))),
-    _h('p', { className: 'pe-note' }, 'Resim otomatik küçültülür ve JPEG olarak kaydedilir.'));
+      _h('button', { type: 'button', className: 'pe-act', disabled: busy, onClick: openCamera }, icCamera, _h('span', null, 'Fotoğraf çek')),
+      currentUrl && !file && _h('button', { type: 'button', className: 'pe-act pe-wide', disabled: busy, onClick: adjustCurrent }, icMove, _h('span', null, 'Mevcut resmi büyüt / yerleştir'))),
+    _h('p', { className: 'pe-note' + (file ? ' on' : '') }, file ? 'Resmi sürükleyerek yerleştirin; çubukla, fare tekerleğiyle veya iki parmakla büyütüp küçültün.' : 'Resim otomatik küçültülür ve JPEG olarak kaydedilir.'));
 
   const footer = [
     _h('button', { key: 'c', type: 'button', disabled: busy, onClick: onClose, className: 'ms-btn ms-secondary' }, selected ? 'Vazgeç' : 'Kapat'),
-    selected && _h('button', { key: 's', type: 'button', disabled: busy || !file, onClick: save, className: 'ms-btn ms-primary' }, busy ? 'Kaydediliyor…' : (file ? 'Kaydet' : 'Önce resim seçin'))
+    selected && _h('button', { key: 's', type: 'button', disabled: busy || !file || !size, onClick: save, className: 'ms-btn ms-primary' }, busy ? 'Kaydediliyor…' : (file ? 'Kaydet' : 'Önce resim seçin'))
   ];
   return _modalShell(selected ? 'Öğrenci Resmi' : 'Resim Yükle', selected ? 'Resmi seçin, kontrol edin ve kaydedin' : 'Önce öğrenciyi seçin',
-    busy ? () => {} : onClose, selected ? editor : picker, footer, { compact: !!selected, dismissable: true });
+    busy ? () => {} : onClose, selected ? editor : picker, footer, { compact: !!selected, dismissable: !file }   /* sürüklerken dışarıda bırakınca pencere kapanmasın */);
 };
 
 /* ---------------- "Resim Yükle" düğmesi + açılır menü ---------------- */

@@ -131,6 +131,18 @@ const StudentListView = ({
     const t = setInterval(yukle, 50 * 60 * 1000);   // bağlantılar 1 saat geçerli; süresi dolmadan yenile
     return () => { iptal = true; clearInterval(t); };
   }, [photoKey]);
+  /* Resim aynı adla üzerine yazıldığında yol değişmez, yukarıdaki etki çalışmaz;
+     eski resim görünmesin diye değişenlerin bağlantısı burada yenilenir. */
+  const handlePhotosDone = m => {
+    if (onPhotosChanged) onPhotosChanged(m);
+    const paths = Object.values(m).filter(Boolean);
+    if (!paths.length) return;
+    DB.studentPhotoUrls(paths).then(urls => {
+      const fresh = {};
+      Object.keys(urls).forEach(p => { fresh[p] = urls[p] + (urls[p].includes('?') ? '&' : '?') + 'v=' + Date.now(); });
+      setPhotoUrls(prev => ({ ...prev, ...fresh }));
+    }).catch(e => console.warn('foto bağlantısı yenilenemedi', e));
+  };
   /* Yazarken her tuş vuruşunda yüzlerce satır yeniden çizilmesin: arama
      kutusu anında güncellenir, listeyi süzme işi bir sonraki boş ana
      bırakılır. React 18 yoksa davranış eskisi gibi kalır. */
@@ -774,14 +786,14 @@ const StudentListView = ({
     students: students,
     showToast: showToast,
     onClose: () => setBulkFiles(null),
-    onDone: m => onPhotosChanged && onPhotosChanged(m)
+    onDone: handlePhotosDone
   }), manualOpen && /*#__PURE__*/React.createElement(PhotoManualModal, {
     students: students,
     initialStudent: manualOpen === true ? null : manualOpen,
     photoUrls: photoUrls,
     showToast: showToast,
     onClose: () => setManualOpen(false),
-    onDone: m => onPhotosChanged && onPhotosChanged(m)
+    onDone: handlePhotosDone
   }), sdModal && /*#__PURE__*/React.createElement(ChronicAbsentModal, {
     student: sdModal,
     onSave: onChronicAbsent,
